@@ -115,9 +115,9 @@ function weeklySummary() {
   var cumulativeCompleted = Number(cumulative.completed || 0);
   var cumulativeIoa = Number(cumulative.ioa || 0);
   var remaining = Math.max(expected - completed, 0);
-  var requiredByEnd = Math.ceil((cumulativeCompleted + remaining) * 0.20);
+  var requiredByEnd = Math.ceil((cumulativeCompleted + remaining) * 0.50);
   var plannedIoa = studySlots.filter(function (s) {
-    return s.secondary_role === "formal_ioa" || s.secondary_role === "calibration_and_ioa";
+    return !!s.secondary_observer_id && ["scheduled","confirmed"].includes(s.status) && (s.secondary_role === "formal_ioa" || s.secondary_role === "calibration_and_ioa");
   }).length;
   return {
     expected: expected,
@@ -149,7 +149,7 @@ function collectionPlan(item, schedule) {
     var position = Number(item.protocol && item.protocol.stagger_position || 0);
     var planned = Number(item.protocol && item.protocol.planned_baseline_observations || 0);
     var rows = finalizedBaselineRows(item);
-    if (position === 1) return { label:"Daily baseline", target:5 };
+    if (position === 1) return { label:"Daily baseline (Mon–Thu; review missed school-day probes)", target:4 };
     if (position > 1) {
       var initial = rows.filter(function (row) { return row.baseline_measurement_role === "initial_series"; }).length;
       var preStarted = !!(item.observation_data && item.observation_data.probe_state && item.observation_data.probe_state.preintervention_series_started_on);
@@ -227,7 +227,7 @@ function renderDay(date) {
   }).join("");
   var observerOptions = primaryCandidateObservers().map(function (o) {
     var suffix = "";
-    if (o.observer_type === "primary_researcher") suffix = " — researcher backup";
+    if (o.observer_type === "primary_researcher") suffix = " — primary researcher";
     else if (dashboard.clearance[o.id] !== "cleared") suffix = " — calibration only";
     return '<option value="' + esc(o.id) + '">' + esc(o.display_name + suffix) + '</option>';
   }).join("");
@@ -257,11 +257,11 @@ function renderDay(date) {
 function render() {
   if (!dashboard) return;
   var summary = weeklySummary();
-  var days = [0,1,2,3,4].map(function (n) { return addDays(currentWeek, n); });
+  var days = [0,1,2,3].map(function (n) { return addDays(currentWeek, n); });
   var attention = [];
   if (summary.unassigned) attention.push(summary.unassigned + " observation day(s) still need an observer.");
   if (summary.reschedules) attention.push(summary.reschedules + " session(s) need rescheduling.");
-  if (summary.ioaStillNeeded) attention.push("Schedule " + summary.ioaStillNeeded + " more formal IOA session(s) to stay on pace for ≥20%.");
+  if (summary.ioaStillNeeded) attention.push("Schedule " + summary.ioaStillNeeded + " more formal IOA session(s) to stay on pace for ≥50%.");
 
   target.innerHTML =
     '<section class="panel schedule-panel">' +
@@ -269,13 +269,13 @@ function render() {
       '<div><p class="eyebrow">This Week</p><h2>Observation Command Center</h2>' +
       '<p>Observation targets follow the design: Position 1 daily baseline; later tiers 3 → intermittent probes → 3; intervention approximately 3 days/week.</p></div>' +
       '<div class="week-switcher"><button class="quiet" id="prev-week">←</button><strong>' +
-      labelDay(days[0]) + '–' + labelDay(days[4]) +
+      labelDay(days[0]) + '–' + labelDay(days[3]) +
       '</strong><button class="quiet" id="next-week">→</button></div>' +
     '</div>' +
     '<div class="weekly-kpis">' +
       '<div><span>Observations</span><strong>' + summary.completed + '/' + summary.expected + '</strong><small>' + summary.unassigned + ' still need assignment</small></div>' +
       '<div><span>Reschedules</span><strong>' + summary.reschedules + '</strong><small>Absence / missed session</small></div>' +
-      '<div><span>IOA still needed</span><strong>' + summary.ioaStillNeeded + '</strong><small>to stay on pace for ≥20%</small></div>' +
+      '<div><span>IOA still needed</span><strong>' + summary.ioaStillNeeded + '</strong><small>to stay on pace for ≥50%</small></div>' +
       '<div><span>Cumulative IOA</span><strong>' + summary.cumulativeIoa + '/' + summary.cumulativeCompleted + '</strong><small>finalized observations</small></div>' +
     '</div>' +
     '<div class="schedule-attention">' +
@@ -365,7 +365,7 @@ function bind() {
         attendance_status: "unchecked",
         case_code_snapshot: caseLabel(item),
         routine_label_snapshot: schedule.routine_label || "Routine",
-        observer_message_note: primaryIsResearcher ? "Primary researcher serving as backup primary observer." : null
+        observer_message_note: primaryIsResearcher ? "Primary researcher serving as primary observer." : null
       };
       var result = await window.__mrResearchAdminClient.from("research_observation_schedule_slots").insert(payload);
       if (result.error) return window.alert(result.error.message);
