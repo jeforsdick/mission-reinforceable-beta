@@ -106,7 +106,7 @@ function renderAssignments(slots) {
       <div class="assignment-main">
         <strong>${escapeHtml(dateLabel(slot.observation_date))} · ${escapeHtml(slot.case_code_snapshot||"Case")}</strong>
         <span>${escapeHtml(slot.routine_label_snapshot||"Routine")} · ${escapeHtml(timeLabel(slot.planned_start_time))}–${escapeHtml(timeLabel(slot.planned_end_time))}</span>
-        <small>${escapeHtml(humanStatus(slot.status))}</small>
+        <small>${escapeHtml(slot.status==="needs_assignment"&&slot.primary_observer_id?"Awaiting attendance confirmation":slot.status==="needs_reschedule"&&slot.attendance_status==="student_absent"?"Student absent · needs reschedule":humanStatus(slot.status))}</small>
       </div>
       <div class="assignment-actions">
         <span class="assignment-role">${escapeHtml(role)}</span>
