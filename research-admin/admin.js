@@ -1,10 +1,11 @@
+import {mountPreparationCase} from './preparation-ui.mjs?v=20261204-prep-1';
 import { accountState, antecedentContext, readinessForCase } from './admin-model.mjs';
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
-import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261204-measures-1';
+import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261204-prep-1';
 import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261204-research-2b';
-import { bindResearchWorkspace, renderResearchWorkspace } from './research-workspace.mjs?v=20261204-measures-1';
+import { bindResearchWorkspace, renderResearchWorkspace } from './research-workspace.mjs?v=20261204-prep-1';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
@@ -246,7 +247,9 @@ async function openDetail(id, preferredTab = null) {
       ${converted ? `<div id="operations-panel" class="tab-panel operations-workspace" role="tabpanel" aria-labelledby="operations-tab">${readinessPanel(converted)}</div><div id="game-creation-panel" class="tab-panel game-creation-workspace" role="tabpanel" aria-labelledby="game-creation-tab">${gameCreationPanel(converted)}</div>` : ''}`;
     bindDetail();
     if (converted) selectCaseTab(preferredTab || state.selectedTab || 'operations');
-    show('detail-view'); window.scrollTo(0, 0);
+    show('detail-view');
+    if(converted)mountPreparationCase(document.getElementById('participant-preparation-followups'),state,converted.case.id);
+    window.scrollTo(0, 0);
   } catch (error) { $('#error-message').textContent = error.message || 'Readiness checks failed.'; show('error-view'); }
 }
 function selectCaseTab(name, focus = false) {
@@ -1309,7 +1312,7 @@ async function start() {
   } catch (error) { $('#error-message').textContent = error.message || 'Please try again.'; show('error-view'); }
 }
 $('#login-form').addEventListener('submit', async event => { event.preventDefault(); const form = new FormData(event.currentTarget); const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) }); if (error) $('#login-error').textContent = 'Sign-in failed. Check your email and password.'; else start(); });
-async function signOut() { await state.client?.auth.signOut(); state.intakes = []; state.operations={cases:[],study_wide_tasks:[]}; state.testCases=[]; state.observationData=null; delete window.__mrResearchAdminState; const measures=document.getElementById('rw-teacher-measures');if(measures){measures._tmToken=null;measures.innerHTML='';measures.onclick=null;measures.onchange=null;measures.onsubmit=null;} show('login-view'); }
+async function signOut() { await state.client?.auth.signOut(); state.intakes = []; state.operations={cases:[],study_wide_tasks:[]}; state.testCases=[]; state.observationData=null; delete window.__mrResearchAdminState; for(const id of ['rw-preparation-board','rw-preparation-glance','participant-preparation-followups']){const el=document.getElementById(id);if(el){el._prepToken=null;el.innerHTML='';el.onclick=null;el.onchange=null;el.onsubmit=null;}} const measures=document.getElementById('rw-teacher-measures');if(measures){measures._tmToken=null;measures.innerHTML='';measures.onclick=null;measures.onchange=null;measures.onsubmit=null;} show('login-view'); }
 $('#sign-out').addEventListener('click', signOut); $('.sign-out-action').addEventListener('click', signOut); $('#retry').addEventListener('click', start); $('#back-home').addEventListener('click', renderHome); $('#print-intake').addEventListener('click', () => window.print());
 bindResearchWorkspace({getState:()=>state,goHome:renderHome,openCase:(caseId,tab,stage)=>{
  const row=state.intakes.find(item=>item.converted_case_id===caseId);
