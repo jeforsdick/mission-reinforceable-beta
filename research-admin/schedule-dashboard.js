@@ -427,4 +427,5 @@ async function load() {
 }
 
 window.addEventListener("mr-research-admin-ready", load);
+window.addEventListener("mr-live-schedule-updated", load);
 if (window.__mrResearchAdminClient && window.__mrResearchAdminState) load();
