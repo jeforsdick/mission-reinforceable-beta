@@ -1,5 +1,5 @@
 // Authenticated Research Admin only. Read-only, paginated evidence loading.
-import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261204-integrity-2';
+import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261204-measures-1';
 import {researchCases,participantLabel,PHASE_LABELS,dateKey} from './research-workspace-model.mjs';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=(n,d)=>d>0&&n!==null?Math.round(1000*n/d)/10+'%':'—';
@@ -25,23 +25,24 @@ async function rows(client,table,columns,ids,configure=q=>q){
 }
 export async function loadIntegrityEvidence(client,cases){
  const ids=cases.map(c=>c.id);
- if(!ids.length)return {...Object.fromEntries(['formal','raw','slots','delivery','weekly','sessions','availability'].map(k=>[k,{ok:true,data:['delivery','weekly'].includes(k)?{}:[]}])),reliability:await safe(()=>rpc(client,'research_admin_delivery_reliability_dashboard'))};
+ if(!ids.length)return {...Object.fromEntries(['formal','raw','slots','delivery','weekly','sessions','availability'].map(k=>[k,{ok:true,data:['delivery','weekly'].includes(k)?{}:[]}])),reliability:await safe(()=>rpc(client,'research_admin_delivery_reliability_dashboard')),teacherResponses:await safe(()=>rpc(client,'research_admin_teacher_measures_dashboard'))};
  const mapCase=async(fn)=>Object.fromEntries(await Promise.all(cases.map(async c=>[c.id,await fn(c)])));
- const [formal,raw,slots,delivery,sessions,availability,reliability]=await Promise.all([
+ const [formal,raw,slots,delivery,sessions,availability,reliability,teacherResponses]=await Promise.all([
   safe(()=>rpc(client,'research_admin_spring_ioa_progress')),
   safe(()=>rows(client,'research_observation_records_v2','id,case_id,slot_id,observer_role,status,phase,observation_date,elapsed_seconds,interval_count,interval_seconds,interval_scores',ids)),
   safe(()=>rows(client,'research_observation_schedule_slots','id,case_id,observation_id,observation_date,status',ids)),
   safe(()=>mapCase(c=>rpc(client,'research_admin_procedural_fidelity_dashboard',{target_case_id:c.id}))),
   safe(()=>rows(client,'game_sessions','id,case_id,status,started_at,ended_at,qa_mode',ids,q=>q.eq('qa_mode',false).eq('status','completed'))),
   safe(()=>rows(client,'participant_study_day_status_events','id,case_id,study_date,reason,recorded_at',ids)),
-  safe(()=>rpc(client,'research_admin_delivery_reliability_dashboard'))
+  safe(()=>rpc(client,'research_admin_delivery_reliability_dashboard')),
+  safe(()=>rpc(client,'research_admin_teacher_measures_dashboard'))
  ]);
  const weekly=delivery.ok?await safe(()=>mapCase(c=>{
   const id=delivery.data[c.id]?.participant_id;
   if(!id)throw new Error('Participant link missing');
   return rpc(client,'research_admin_weekly_checkins',{target_participant_id:id,target_case_id:c.id});
  })):{ok:false,data:null};
- return {formal,raw,slots,delivery,weekly,sessions,availability,reliability};
+ return {formal,raw,slots,delivery,weekly,sessions,availability,reliability,teacherResponses};
 }
 const button=(c,stage,label='Open record')=>'<button type="button" class="quiet" data-rw-case="'+e(c.id)+'" data-rw-tab="operations" data-rw-stage="'+e(stage)+'">'+e(label)+'</button>';
 const titleFor=({level})=>({action:'Action',review:'Review',pending:'Not integrated',track:'Track'}[level]||'Review');
@@ -52,7 +53,7 @@ export function integrityMarkup(report,state,{filter='all',category='all'}={}){
  const totals=[['action','Needs action',counts.action],['review','Researcher review',counts.review],['track','Monitor target',counts.track],['pending','Data workflow gap',counts.pending]];
  return '<section class="si-summary"><div class="si-tiles">'+totals.map(([key,label,n])=>'<button type="button" class="si-tile" data-si-filter="'+key+'" aria-pressed="'+String(filter===key)+'"><small>'+e(label)+'</small><strong>'+n+'</strong></button>').join('')+'</div><p class="rw-note">As of '+e(report.today)+' · '+report.cases+' active real research records. Counts describe flags, not a compliance percentage. Planned dates do not count as collected data.</p></section>'+
  '<section class="rw-panel"><div class="rw-panel-head"><h2>Review queue</h2><button class="quiet" type="button" data-si-refresh>Refresh evidence</button></div><div class="si-filters"><label>Show <select data-si-level>'+[['all','All checks'],['action','Needs action'],['review','Researcher review'],['track','Monitor target'],['pending','Data workflow gap']].map(([k,v])=>'<option value="'+k+'"'+(k===filter?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Area <select data-si-category><option value="all">All areas</option>'+categories.map(k=>'<option value="'+e(k)+'"'+(category===k?' selected':'')+'>'+e(k)+'</option>').join('')+'</select></label></div>'+
- (filtered.length?'<div class="si-queue">'+filtered.map(i=>{const c=caseReports.find(x=>x.c.id===i.caseId)?.c;return '<article class="si-item"><span class="si-status si-'+e(i.level)+'">'+e(titleFor(i))+'</span><div><small>'+e(c?participantLabel(c,state):'Study-wide')+' · '+e(i.category)+'</small><strong>'+e(i.title)+'</strong><p>'+e(i.detail)+'</p></div>'+(i.stage==='delivery-reliability'?'<button type="button" class="quiet" data-si-delivery>Review assignments</button>':c?button(c,i.stage):i.stage==='observer-team'?'<a class="quiet" href="#observer-team" data-rw-nav="observer-team">Observer Team</a>':'')+'</article>';}).join('')+'</div>':'<p class="rw-empty">No checks match these filters.</p>')+'</section>'+
+ (filtered.length?'<div class="si-queue">'+filtered.map(i=>{const c=caseReports.find(x=>x.c.id===i.caseId)?.c;return '<article class="si-item"><span class="si-status si-'+e(i.level)+'">'+e(titleFor(i))+'</span><div><small>'+e(c?participantLabel(c,state):'Study-wide')+' · '+e(i.category)+'</small><strong>'+e(i.title)+'</strong><p>'+e(i.detail)+'</p></div>'+(i.stage==='teacher-reconciliation'?'<a class="quiet" href="#data-exports" data-rw-nav="data-exports">Reconcile measures</a>':i.stage==='delivery-reliability'?'<button type="button" class="quiet" data-si-delivery>Review assignments</button>':c?button(c,i.stage):i.stage==='observer-team'?'<a class="quiet" href="#observer-team" data-rw-nav="observer-team">Observer Team</a>':'')+'</article>';}).join('')+'</div>':'<p class="rw-empty">No checks match these filters.</p>')+'</section>'+
  '<section class="rw-panel"><div class="rw-panel-head"><h2>Study-level design and readiness</h2></div><div class="si-study-checks">'+study.map(s=>'<div><strong>'+e(s.label)+'</strong><span>'+out(s.value)+' / '+out(s.target)+'</span><small>'+e(s.note)+'</small></div>').join('')+'</div></section>'+
  '<section class="rw-panel"><div class="rw-panel-head"><h2>Formal classroom IOA</h2></div><p class="rw-note">20% protocol minimum; 50% working goal within each dyad and phase. Independently submitted comparisons only. Summary-only IOA needs reconciliation, and unknown evidence is never counted as zero.</p>'+
  (caseReports.length?'<div class="rw-table-scroll"><table class="rw-table"><thead><tr><th>Participant</th><th>Phase</th><th>Finalized</th><th>Formal pairs</th><th>Actual</th><th>20% gap*</th><th>50% gap*</th><th>Summary-only</th></tr></thead><tbody>'+caseReports.flatMap(x=>x.coverage.map(p=>'<tr><td>'+e(participantLabel(x.c,state))+'</td><td>'+e(PHASE_LABELS[p.phase])+'</td><td>'+p.n+'</td><td>'+out(p.verified)+'</td><td>'+pct(p.verified,p.n)+'</td><td>'+out(p.minimumGap)+'</td><td>'+out(p.gap)+'</td><td>'+out(p.summaryOnly)+'</td></tr>')).join('')+'</tbody></table></div><p class="rw-note">*Gap uses the current finalized denominator, not a forecast of additional sessions.</p>':'<p class="rw-empty">No active research records with data to review.</p>')+'</section>'+
