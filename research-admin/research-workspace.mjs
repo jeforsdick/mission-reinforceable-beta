@@ -1,3 +1,4 @@
+import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-integrity-1';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
 import {PAGES,resolvePage,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
@@ -107,8 +108,7 @@ function renderData(state,cases){
 }
 function renderIntegrity(state,cases){
  const root=document.getElementById('rw-integrity');if(!root)return;
- const rows=cases.flatMap(c=>['baseline','intervention','maintenance'].map(p=>({c,...phaseCoverage(c,p)})));
- root.innerHTML=rows.length?table(['Participant','Phase','Finalized','Recorded paired summaries','Coverage','50% target gap'],rows.map(r=>'<tr><td>'+e(participantLabel(r.c,state))+'</td><td>'+e(PHASE_LABELS[r.phase])+'</td><td>'+r.n+'</td><td>'+r.paired+'</td><td>'+ (r.percent===null?'—':Math.round(r.percent*1000)/10+'%')+'</td><td>'+ (r.n?r.gap:'—')+'</td></tr>').join('')):empty('No participant data to review','Coverage will be shown by participant and phase when finalized observations exist.');
+ mountIntegrityMonitor(root,state);
  const protocol=[
  ['Design',P.design],['Baseline','3 initial overlapping probes; minima 6, 8, 10, 12, 14; weekly and cross-tier probes; 3 final consecutive probes'],
  ['Intervention','20 eligible instructional days; approximately 3 observations per week; review ≥90% across 3 consecutive observations and trend'],
