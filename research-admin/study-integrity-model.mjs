@@ -1,3 +1,4 @@
+import {reconciliationRows,scoreResponse} from './teacher-measures-model.mjs?v=20261204-measures-1';
 // Read-only protocol monitor. No launch decisions or writes; use actual phase history, not provisional dates.
 import {WORKING_PROTOCOL as P,researchCases,finalizedRows,validPercent,dateKey,addDays} from './research-workspace-model.mjs';
 import {isStudyDay,weekStart,COMPONENTS} from './procedural-fidelity.mjs';
@@ -73,7 +74,10 @@ export function deliveryReview(c,evidence,today=dateKey()){
 export function buildIntegrity(state,evidence={},today=dateKey()){
  const cases=researchCases(state),items=[],caseReports=[],study=[];
  check(items,null,'approved-protocol','review','Confirm final protocol documentation','Working December specification: concurrent multiple-probe, 20 instructional days and three planned maintenance probes. Latest approval/amendment and committee design decision require verification.','overview','Governance');
- check(items,null,'external-measures','pending','Survey-response reconciliation','Qualtrics completion is not item-level response import or scoring. TSES, URP-IR, weekly reports and interviews still need reconciliation for analysis.','overview','Data readiness');
+ const teacherData=data(evidence,'teacherResponses');
+ const teacherRows=teacherData?reconciliationRows(teacherData):[];
+ if(!teacherData)check(items,null,'external-measures','review','Teacher response evidence unavailable','Coded response reconciliation could not be loaded. Unknown responses are not missing responses.','teacher-reconciliation','Data readiness');
+ check(items,null,'qualitative-workflow','pending','Qualitative evidence reconciliation','Weekly open-ended responses and interview data remain in authorized external storage. Reconcile qualitative records and scoring decisions separately before final analysis.','teacher-reconciliation','Data readiness');
  if(!readAvailable(evidence,'reliability'))check(items,null,'delivery-reliability','review','Independent delivery reliability evidence unavailable','The required second-reviewer records could not be loaded. Unknown evidence is not zero.','delivery-reliability','Delivery fidelity');
  else if(cases.length&&!(data(evidence,'reliability')?.reviewers||[]).some(r=>r.authorized===true&&r.account_ready===true))check(items,null,'delivery-reviewer','action','Authorize a trained independent delivery reviewer','Confirm approved personnel status and training on this checklist before granting access. Classroom observation qualification is not enough.','delivery-reliability','Delivery fidelity');
  const entered=cases.filter(c=>phasePeriod(c,'baseline',today));
@@ -150,6 +154,16 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   const due=['tses_pre',...(ip?.closed?['tses_post','urp_ir','teacher_interview']:[])];
   const missingMeasures=due.filter(k=>measures[k]?.status!=='complete');
   if(missingMeasures.length)check(items,c,'measures','action','Teacher measures needing follow-up',missingMeasures.map(k=>MEASURES.find(m=>m[0]===k)?.[1]||k).join('; ')+' (completion tracking, not response scoring).','measures','Teacher measures');
+  if(teacherData){
+   const tr=teacherRows.filter(x=>x.c.case_id===c.id&&!x.externalOnly);
+   if(!teacherData.cases?.some(x=>x.case_id===c.id))check(items,c,'teacher-code-link','review','Coded measure record unavailable','Verify a unique non-QA participant code before response import.','teacher-reconciliation','Teacher measures');
+   const absent=tr.filter(x=>x.admin==='complete'&&!x.response);
+   const mismatches=tr.filter(x=>x.response&&(x.admin!=='complete'||!x.response.finished||x.warnings.length||(x.completedOn&&x.completedOn!==x.response.response_date)));
+   if(absent.length)check(items,c,'measure-import','action','Reconcile completed teacher measures',absent.map(x=>x.occasion).join('; ')+' · administration is complete but no coded numeric response is imported.','teacher-reconciliation','Teacher measures');
+   if(mismatches.length)check(items,c,'measure-mismatch','review','Review teacher response reconciliation',mismatches.map(x=>x.occasion).join('; ')+' · inspect timing, partial responses and administration status. Do not infer completion from the import.','teacher-reconciliation','Teacher measures');
+   const incomplete=tr.filter(x=>x.response&&scoreResponse(x.response.measure,x.response.items).scores.some(f=>f.mean===null));
+   if(incomplete.length)check(items,c,'measure-score-gaps','track','Partial subscale scores retained',incomplete.length+' response(s) have unanswered items. A skipped item is permitted, not a protocol violation; the proposed complete-item convention leaves affected factor means blank.','teacher-reconciliation','Teacher measures');
+  }
   if(ip){
    const days=schoolDays(ip.start,ip.end).length,ir=phaseRows(c,'intervention',today),recent=ir.slice(-3);
    const threshold=recent.length===3&&recent.every(r=>validPercent(r.teacher_fidelity_percent)&&Number(r.teacher_fidelity_percent)>=P.masteryPercent);
