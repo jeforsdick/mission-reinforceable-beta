@@ -104,7 +104,7 @@ for(const expected of [
 
 const schedule=fs.readFileSync(new URL('./schedule-dashboard.js',import.meta.url),'utf8');
 assert.match(schedule,/Position 1 daily baseline; later tiers 3 → intermittent probes → 3/);
-assert.match(schedule,/label:"Daily baseline \\(Mon–Thu; review missed school-day probes\\)", target:4/);
+assert.match(schedule,/label:"Daily baseline", target:5/);
 assert.match(schedule,/label:"Intermittent probe", target:1/);
 assert.match(schedule,/label:"Initial 3-session series"/);
 assert.match(schedule,/label:"Final 3-session series"/);
