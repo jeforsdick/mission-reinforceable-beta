@@ -33,13 +33,22 @@ const daysOf=rows=>[...new Set(rows.map(r=>r.observation_date).filter(dateOk))].
 const check=(items,c,id,level,title,detail,stage='overview',category='Protocol')=>items.push({key:(c?.id||'study')+':'+id,caseId:c?.id||null,level,title,detail,stage,category});
 const readAvailable=(e,k)=>e?.[k]?.ok===true;
 const data=(e,k)=>e?.[k]?.ok?e[k].data:null;
+export function deriveAdherence(caseId,days,evidence){
+ if(!readAvailable(evidence,'sessions')||!readAvailable(evidence,'availability'))return null;
+ const statuses=[...(data(evidence,'availability')||[])].filter(r=>r.case_id===caseId).sort((a,b)=>String(a.recorded_at||'').localeCompare(String(b.recorded_at||''))||String(a.id).localeCompare(String(b.id)));
+ const current=new Map(statuses.map(r=>[r.study_date,r.reason]));
+ const sessions=(data(evidence,'sessions')||[]).filter(r=>r.case_id===caseId&&r.qa_mode===false&&r.status==='completed');
+ const completed=new Set(sessions.map(r=>{const date=new Date(r.ended_at||r.started_at||'invalid');return Number.isFinite(+date)?dateKey(date):null;}));
+ const expected=days.filter(d=>current.get(d)!=='teacher_unavailable'),excused=days.length-expected.length;
+ return {scheduledStudyDays:days.length,excusedStudyDays:excused,expectedMissionDays:expected.length,completedExpectedMissionDays:expected.filter(d=>completed.has(d)).length};
+}
 export function deliveryReview(c,evidence,today=dateKey()){
  const period=phasePeriod(c,'intervention',today);
  if(!period)return null;
  const days=schoolDays(period.start,period.end);
  // Friday recap is a calendar-week obligation. Current partial week remains not due until a completed Friday.
  const weeks=[...new Set(days.map(weekStart))].filter(w=>addDays(w,4)<today||period.closed);
- const f=data(evidence,'delivery')?.[c.id],w=data(evidence,'weekly')?.[c.id],a=data(evidence,'adherence')?.[c.id];
+ const f=data(evidence,'delivery')?.[c.id],w=data(evidence,'weekly')?.[c.id],a=deriveAdherence(c.id,days,evidence);
  const current=(f?.history||[]).filter(r=>r.is_current===true);
  const byKey=new Map(current.map(r=>[r.review_scope+':'+(r.study_date||r.week_start),r]));
  const expected=[...days.map(d=>({scope:'daily',date:d})),...weeks.map(d=>({scope:'weekly',date:d}))];
@@ -81,7 +90,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   }else if(bp){
    const checkAt=lastBefore(c.checklist_history||c.checklist||[],bp.start,'item_key','status_date');
    const missing=CHECKLIST.slice(0,10).filter(([key])=>!completeStatus(checkAt[key],key)).map(([,label])=>label);
-   const preTses=(c.measure_history||c.measures||[]).some(m=>m.measure_key==='tses_pre'&&m.status==='complete'&&dateOk(m.completed_on)&&m.completed_on<=bp.start);
+   const preTses=(c.measures||[]).some(m=>m.measure_key==='tses_pre'&&m.status==='complete'&&dateOk(m.completed_on)&&m.completed_on<=bp.start);
    if(missing.length||!preTses)check(items,c,'prep-at-start','review','Verify prerequisites at baseline onset',[...missing,...(!preTses?['TSES Pre completion date']:[])].join('; ')+'. These are historical documentation checks, not permission to change records retroactively.','setup','Enrollment');
   }else if(phase!=='withdrawn')check(items,c,'missing-baseline-start','review','Baseline start not documented','Recorded phase history lacks a baseline onset.','history','Design');
   if(firstLaunch&&bp&&bp.start>firstLaunch)check(items,c,'late-enrollment','review','Late baseline enrollment','Baseline began after the first intervention introduction. Review how this tier contributes to the concurrent design.','history','Design');
