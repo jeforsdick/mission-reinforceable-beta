@@ -148,16 +148,27 @@ export function preparationBoard(state,evidence,today=evidence?.today||dateKey()
  for(const p of prospects){
   if(p.match){collect(p.tasks.filter(t=>t.key==='teacher_contact'),p.owner,{prospect:true},false);continue;}
   if(p.tasks[0].closed)continue;
-  collect(p.tasks,p.owner,{prospect:true},true);
+  // While awaiting a reply, surface the dated follow-up rather than suggesting unrelated outreach.
+  const contact=p.tasks[0];
+  if(!contact.done){
+   collect(p.tasks.filter(t=>t.key==='teacher_contact'||t.due),p.owner,{prospect:true},contact.status!=='waiting');
+  }else collect(p.tasks,p.owner,{prospect:true},true);
  }
  for(const r of reports.filter(r=>r.active)){
   const owner=participantLabel(r.c,state);
-  if(r.phase==='prebaseline')collect(r.all,owner,{caseId:r.c.id});
+  if(r.phase==='prebaseline'){
+   const consent=r.all.find(t=>t.key==='teacher_consent'),contact=r.all.find(t=>t.key==='teacher_contact');
+   const remaining=r.all.filter(t=>t.key!=='teacher_contact'||!consent?.done||t.due);
+   if(contact?.status==='waiting'&&!consent?.done)collect(remaining.filter(t=>t.due||t.key==='teacher_contact'),owner,{caseId:r.c.id},false);
+   else collect(remaining,owner,{caseId:r.c.id});
+  }
   else{collect(r.all.filter(t=>!t.done&&t.due),owner,{caseId:r.c.id},false);collect(r.later,owner,{caseId:r.c.id});}
  }
  const manual=pendingTasks(state,today);
  for(const t of manual){
-  queue.push({key:'manual:'+t.id,scope:t.caseId?'case':'study',scopeKey:t.caseId||'study',owner:t.owner,label:t.title||'Research task',group:'Saved task',stage:t.caseId?'history':'overview',help:'Original research task record.',kind:'manual',caseId:t.caseId,due:t.due_date||null,bucket:t.due_date?t.due_date<=today?'due':'upcoming':'next',event:null});
+  const beforeIntervention=['Configure Weekly Teacher Report personalization in Qualtrics','Complete final Weekly Teacher Report email QA before launch'].includes(t.title);
+  const deferred=beforeIntervention&&!t.due_date&&!reports.some(r=>r.phase==='intervention'&&(!t.caseId||r.c.id===t.caseId));
+  queue.push({key:'manual:'+t.id,scope:t.caseId?'case':'study',scopeKey:t.caseId||'study',owner:t.owner,label:t.title||'Research task',group:'Saved task',stage:t.caseId?'history':'overview',help:deferred?'Intervention preparation, not a baseline prerequisite. Existing weekly survey setup instructions need review for individualized survey links.':'Original research task record.',kind:'manual',caseId:t.caseId,due:t.due_date||null,bucket:deferred?'upcoming':t.due_date?t.due_date<=today?'due':'upcoming':'next',event:null});
  }
  const order={due:0,next:1,upcoming:2,waiting:3};
  queue.sort((a,b)=>order[a.bucket]-order[b.bucket]||String(a.due||'9999').localeCompare(String(b.due||'9999'))||a.owner.localeCompare(b.owner)||a.label.localeCompare(b.label));
