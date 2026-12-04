@@ -76,5 +76,10 @@ jobs:
       - name: Validate fictional public-demo story, Resource Map, and navigation
         run: node --test game/js/public-demo-fixture.test.mjs
 
+      - name: Verify coded teacher measures and integrity review
+        run: |
+          node --test research-admin/teacher-measures.test.mjs
+          node --test research-admin/study-integrity.test.mjs
+
       - name: Replay clean local database
         run: ./scripts/replay-clean-supabase.sh
