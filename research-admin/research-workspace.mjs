@@ -1,5 +1,6 @@
+import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261204-measures-1';
 import {mountDeliveryAdmin} from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
-import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-integrity-2';
+import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-measures-1';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
 import {PAGES,resolvePage,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
@@ -129,6 +130,7 @@ function renderStudio(state,cases){
  root.innerHTML='<h3>Participant intervention preparation</h3>'+items(eligible,false)+'<h3 class="rw-subhead">QA and practice cases</h3>'+items(qa,true);
 }
 function renderExports(state){
+ mountTeacherMeasures(document.getElementById('rw-teacher-measures'),state,{onUpdate:()=>mountIntegrityMonitor(document.getElementById('rw-integrity'),state)});
  const x=summaryExport(state);const root=document.getElementById('rw-export-center');
  root.innerHTML='<div class="rw-export-row"><div><strong>Observation summaries · interim CSV</strong><small>'+x.rows.length+' finalized records · coded study ID, actual phase/date, outcomes, recorded IOA, revision number</small><small>Only loaded, explicitly non-QA research cases with unique study codes; archived/withdrawn cases are included when present. No names, school names, or free-text notes.</small></div><button class="rw-open" type="button" data-rw-export="summary" '+(x.rows.length?'':'disabled')+'>Download CSV</button></div>'+
  (x.issues.length?'<div class="rw-notice">'+x.issues.map(i=>'<p>'+e(i)+'</p>').join('')+'</div>':'')+
