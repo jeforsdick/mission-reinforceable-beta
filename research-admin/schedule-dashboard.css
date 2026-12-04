@@ -12,7 +12,7 @@
 .schedule-attention{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .schedule-attention span{padding:7px 9px;border-radius:8px;background:#fff7df;color:#70520c;font-size:.72rem;font-weight:800}
 .schedule-attention .all-good{background:#e7f4ee;color:var(--green)}
-.week-board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:9px;overflow-x:auto;padding-bottom:4px}
+.week-board{display:grid;grid-template-columns:repeat(4,minmax(185px,1fr));gap:9px;overflow-x:auto;padding-bottom:4px}
 .schedule-day{min-width:185px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fcfbf8}
 .schedule-day>header{display:flex;justify-content:space-between;gap:10px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .schedule-day>header strong{color:var(--navy);font-size:.83rem}
