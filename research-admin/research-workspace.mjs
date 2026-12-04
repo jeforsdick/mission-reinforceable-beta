@@ -1,4 +1,5 @@
-import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-integrity-1';
+import {mountDeliveryAdmin} from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
+import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-integrity-2';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
 import {PAGES,resolvePage,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
@@ -109,6 +110,7 @@ function renderData(state,cases){
 function renderIntegrity(state,cases){
  const root=document.getElementById('rw-integrity');if(!root)return;
  mountIntegrityMonitor(root,state);
+ mountDeliveryAdmin(document.getElementById('rw-delivery-reliability'),state.client,{isActive:()=>window.__mrResearchAdminState===state,onUpdate:()=>mountIntegrityMonitor(root,state)});
  const protocol=[
  ['Design',P.design],['Baseline','3 initial overlapping probes; minima 6, 8, 10, 12, 14; weekly and cross-tier probes; 3 final consecutive probes'],
  ['Intervention','20 eligible instructional days; approximately 3 observations per week; review ≥90% across 3 consecutive observations and trend'],
