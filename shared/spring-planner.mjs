@@ -14,7 +14,7 @@ const grouped=rows=>Object.entries(rows.reduce((acc,r)=>{(acc[r.observation_date
 const ordered=rows=>[...rows].sort((a,b)=>a.observation_date.localeCompare(b.observation_date)||a.planned_start.localeCompare(b.planned_start));
 export function travelWarnings(rows){
  const warnings=[];
- for(const [day,group] of grouped(ordered(rows.filter(r=>r.status!=='cancelled'&&r.status!=='hold')))){
+ for(const [day,group] of grouped(ordered(rows.filter(r=>activePlan(r)&&r.status!=='hold')))){
   for(let i=1;i<group.length;i++){
    const a=group[i-1],b=group[i],gap=mins(b.planned_start)-mins(a.planned_end),same=a.school.toLowerCase()===b.school.toLowerCase(),required=same?5:30;
    if(gap<required)warnings.push({day,first:a.id,second:b.id,gap,required,message:shortDate(day)+': '+a.school+' → '+b.school+' needs '+required+' min; only '+gap+' min available.'});
@@ -185,8 +185,9 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!adminView())return '';
   const pending=disruptions.filter(d=>d.resolution==='pending'),outstanding=notices.filter(n=>!n.acknowledged_at),today=fieldworkToday();
   const unchecked=rows.filter(r=>r.observation_date===today&&r.live?.status==='needs_assignment'&&!r.disruption);
-  const entries=[...unchecked.map(r=>({r,label:'Confirm attendance'})),...pending.map(d=>({r:rows.find(r=>r.id===d.plan_slot_id),label:'Review replacement'})),...outstanding.map(n=>{const d=disruptions.find(d=>d.id===n.disruption_id);return {r:rows.find(r=>r.id===d?.plan_slot_id),label:'Contact / acknowledgment pending: '+nameOf(n.observer_id)}})].filter(x=>x.r);
-  return '<details class="mrp-review" '+(entries.length?'open':'')+'><summary>Fieldwork needs attention <small>'+unchecked.length+' attendance · '+pending.length+' scheduling decisions · '+outstanding.length+' unacknowledged notices</small></summary>'+(entries.length?'<div class="mrp-review-list">'+entries.map(({r,label})=>'<button class="mrp-review-row" type="button" data-act="event" data-id="'+e(r.id)+'"><span>'+e(initials(r)+' · '+shortDate(r.observation_date))+'</span><small>'+e(label)+'</small><span aria-hidden="true">›</span></button>').join('')+'</div>':'<p>No unresolved scheduling or attendance items.</p>')+'</details>';
+  const overdue=rows.filter(r=>r.observation_date<today&&activePlan(r)&&(r.status==='open'||r.live_slot_id)&&r.live?.status!=='completed');
+  const entries=[...unchecked.map(r=>({r,label:'Confirm attendance'})),...overdue.map(r=>({r,label:'Past session · check whether it occurred'})),...pending.map(d=>({r:rows.find(r=>r.id===d.plan_slot_id),label:'Review replacement'})),...outstanding.map(n=>{const d=disruptions.find(d=>d.id===n.disruption_id);return {r:rows.find(r=>r.id===d?.plan_slot_id),label:'Contact / acknowledgment pending: '+nameOf(n.observer_id)}})].filter(x=>x.r);
+  return '<details class="mrp-review" '+(entries.length?'open':'')+'><summary>Fieldwork needs attention <small>'+unchecked.length+' attendance · '+overdue.length+' past sessions to review · '+pending.length+' scheduling decisions · '+outstanding.length+' unacknowledged notices</small></summary>'+(entries.length?'<div class="mrp-review-list">'+entries.map(({r,label})=>'<button class="mrp-review-row" type="button" data-act="event" data-id="'+e(r.id)+'"><span>'+e(initials(r)+' · '+shortDate(r.observation_date))+'</span><small>'+e(label)+'</small><span aria-hidden="true">›</span></button>').join('')+'</div>':'<p>No unresolved scheduling or attendance items.</p>')+'</details>';
  }
  function management(){
   if(!adminView())return '';
@@ -378,6 +379,10 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!event.target.matches('[data-edit-form]'))return;
   event.preventDefault();const f=new FormData(event.target);
   change([f.get('id')],'edit',{new_date:f.get('date'),new_start:f.get('start'),new_school:f.get('school')});
+ },{signal:controller.signal});
+ if(admin&&typeof window!=='undefined')window.addEventListener('mr-open-planner-slot',event=>{
+  if(!active())return;const r=rows.find(x=>x.id===event.detail?.id);if(!r){message='Refresh the calendar to locate this assignment.';render();return;}
+  preview=false;mine=false;school='';priority=false;month=monthStart(r.observation_date);mobileDay=r.observation_date;render();showDetail(r.id);
  },{signal:controller.signal});
  root.innerHTML='<section class="mrp-shell"><h2>Loading observation calendar…</h2></section>';await reload();
 }
