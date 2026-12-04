@@ -1,3 +1,4 @@
+import {mountPreparationBoard} from './preparation-ui.mjs?v=20261204-prep-1';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261204-measures-1';
 import {mountDeliveryAdmin} from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261204-measures-1';
@@ -34,6 +35,7 @@ function phaseRow(c,state){
 }
 function table(headers,rows){return '<div class="rw-table-scroll"><table class="rw-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';}
 function renderParticipants(state,cases){
+ mountPreparationBoard(document.getElementById('rw-preparation-board'),document.getElementById('rw-preparation-glance'),state);
  const root=document.getElementById('rw-participant-list');if(!root)return;
  root.innerHTML=cases.length?table(['Participant','Phase','Baseline','Intervention','Maintenance','Next action',''],cases.map(c=>phaseRow(c,state)).join('')):empty('No active study records yet','Review the enrollment queue below. Potential participants and QA cases are not counted as enrolled.');
 }
@@ -48,16 +50,14 @@ function renderOverview(state,cases){
  ['Active study records',active.length,pre.length+' in preparation','participants'],
  ['Finalized observations',records.length,'Actual data, not calendar slots','research-data'],
  ['Recorded IOA coverage',records.length?Math.round(paired/records.length*100)+'%':'—',paired+' paired summaries · 50% goal','study-integrity'],
- ['Open tasks',tasks.length,tasks.filter(t=>t.overdue).length+' overdue','overview']
+ ['Saved tasks',tasks.length,tasks.filter(t=>t.overdue).length+' overdue','overview']
  ];
  document.getElementById('rw-overview-kpis').innerHTML=stats.map(([label,value,detail,page])=>'<a class="rw-kpi" href="#'+page+'" data-rw-nav="'+page+'"><span>'+e(label)+'</span><strong>'+e(value)+'</strong><small>'+e(detail)+'</small></a>').join('');
  const items=[];
  if(intakeCount)items.push({title:'Review enrollment queue',desc:intakeCount+' submitted or approved intake'+(intakeCount===1?'':'s'),control:link('Participants','participants')});
  for(const c of decisions)items.push({title:participantLabel(c,state)+' · Phase review',desc:action(c),control:open(c,'Review record')});
- for(const c of pre){const b=baselineReadiness(c);if(!b.ready)items.push({title:participantLabel(c,state)+' · Preparation',desc:readiness(c)+(b.missing?.length?' · '+b.missing.slice(0,2).join('; '):''),control:open(c,'Review setup','operations','setup')});}
  for(const {c,x} of openEvents.slice(0,8))items.push({title:participantLabel(c,state)+' · Context event',desc:String(x.event_type||'Unresolved study event').replaceAll('_',' '),control:open(c,'Review history','operations','history')});
- for(const t of tasks.slice(0,8)){const c=cases.find(c=>c.id===t.caseId);items.push({title:t.title||'Study task',desc:t.owner+(t.due_date?' · Due '+fmtDay(t.due_date):' · No due date')+(t.overdue?' · Overdue':''),control:c?open(c,'Open record'):link('Study tasks','overview')});}
- document.getElementById('rw-action-queue').innerHTML=items.length?items.slice(0,12).map(x=>'<div class="rw-action-row"><div><strong>'+e(x.title)+'</strong><small>'+e(x.desc)+'</small></div>'+x.control+'</div>').join('')+(items.length>12?'<p class="rw-note">Additional items are available in participant records and study tasks.</p>':''):empty('No immediate actions flagged','Check the calendar and participant records for upcoming work.');
+ document.getElementById('rw-action-queue').innerHTML=items.length?items.slice(0,12).map(x=>'<div class="rw-action-row"><div><strong>'+e(x.title)+'</strong><small>'+e(x.desc)+'</small></div>'+x.control+'</div>').join('')+(items.length>12?'<p class="rw-note">Additional context reviews are available in participant records.</p>':''):empty('No phase or context reviews flagged','Check the calendar and participant records for upcoming work.');
  document.getElementById('rw-today-date').textContent=fmtDay(now);
  const status=document.getElementById('rw-participant-status');
  status.innerHTML=cases.length?table(['Participant','Current phase','Next action',''],cases.map(c=>'<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td><span class="rw-phase">'+e(phase(c))+'</span></td><td>'+e(action(c))+'</td><td>'+open(c,'Open')+'</td></tr>').join('')):empty('No active participant records','Use Participants to manage enrollment and setup.');
