@@ -1,4 +1,4 @@
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-4";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-5";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -117,6 +117,26 @@ function renderAssignments(slots) {
   document.querySelectorAll(".open-session").forEach((button)=>button.addEventListener("click",()=>openSession(button.dataset.slot)));
 }
 
+// Private, server-filtered notices. Acknowledgment is not a research observation or a confirmation of travel.
+let noticeLoad=0;
+async function loadScheduleNotices(){
+ const root=$("schedule-notices");
+ if(!root)return;
+ const token=++noticeLoad;
+ root.innerHTML='<p class="empty-state">Checking schedule notices…</p>';
+ try{
+  const result=await client.rpc("research_observer_spring_notices");
+  if(result.error)throw result.error;
+  if(token!==noticeLoad||$("portal-view").hidden)return;
+  const rows=Array.isArray(result.data)?result.data:[];
+  root.innerHTML=rows.length?rows.map(n=>'<article class="mrp-observer-notice"><div><strong>Observation will not take place</strong><p>'+escapeHtml(dateLabel(n.observation_date))+' · '+escapeHtml(timeLabel(n.planned_start))+'–'+escapeHtml(timeLabel(n.planned_end))+'</p><small>Do not travel for this session. Check your assignments for updates.</small></div>'+(n.acknowledged_at?'<span class="mrp-notice-ack">Acknowledged</span>':'<button type="button" class="mrp-button" data-ack-notice="'+escapeHtml(n.id)+'">Acknowledge</button>')+'</article>').join(''):'<p class="empty-state">No recent schedule notices.</p>';
+  root.querySelectorAll('[data-ack-notice]').forEach(button=>button.addEventListener('click',async()=>{
+   button.disabled=true;
+   try{const response=await client.rpc("research_observer_ack_spring_notice",{target_notice_id:button.dataset.ackNotice});if(response.error)throw response.error;await loadScheduleNotices();}
+   catch(err){button.disabled=false;window.alert(err.message||'Could not acknowledge notice.');}
+  }));
+ }catch(err){if(token===noticeLoad)root.innerHTML='<p class="empty-state">Schedule notices could not load. Refresh and contact the researcher before traveling.</p>';}
+}
 async function loadPortal() {
   practiceMode=false;
   stopTimer();
@@ -205,6 +225,7 @@ async function loadPortal() {
 
   renderAssignments(slots.data||[]);
   show("portal-view");
+  void loadScheduleNotices();
   mountSpringPlanner($("spring-planner-observer"),client,{researcherPreview:observerType==="primary_researcher"&&clearanceStatus!=="revoked"});
 
   const next=new URL(window.location.href).searchParams.get("next");
