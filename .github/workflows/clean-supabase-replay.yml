@@ -80,6 +80,7 @@ jobs:
         run: |
           node --test research-admin/teacher-measures.test.mjs
           node --test research-admin/study-integrity.test.mjs
+          node --test research-admin/preparation.test.mjs
 
       - name: Replay clean local database
         run: ./scripts/replay-clean-supabase.sh
