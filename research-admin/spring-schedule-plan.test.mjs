@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {makeSpringPlan,summarizePlan,validateSpringPlan,observationDay} from './spring-schedule-plan.mjs';
+const rows=makeSpringPlan();
+assert.deepEqual(validateSpringPlan(rows),[]);
+assert.deepEqual(validateSpringPlan(makeSpringPlan({includeFifth:false})),[]);
+assert.deepEqual(summarizePlan(rows).map(r=>r.baseline),[6,8,10,12,14]);
+assert.equal(rows.length,155);
+assert.equal(rows.filter(r=>r.ioaTarget).length,80);
+assert.equal(rows.filter(r=>r.researcherRequired).length,15);
+assert.equal(rows.filter(r=>r.phase==='intervention').length,90);
+assert.equal(rows.filter(r=>r.phase==='maintenance').length,15);
+assert.ok(rows.every(r=>r.provisional && observationDay(r.date)));
+assert.ok(rows.filter(r=>r.position===5).every(r=>r.date<='2027-05-26'));
+const missing=rows.filter(r=>!(r.position===4&&r.date==='2027-01-14'));
+assert.ok(validateSpringPlan(missing).some(x=>x.includes('Cross-tier probe')));
+console.log('Spring provisional multiple-probe schedule checks passed.');
