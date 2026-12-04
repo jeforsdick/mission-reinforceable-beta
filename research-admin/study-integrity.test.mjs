@@ -46,7 +46,8 @@ assert.ok(absent.items.some(i=>i.key==='study:sources'));
 assert.ok(absent.items.some(i=>i.key==='001:raw-load'));
 assert.match(integrityMarkup(report,state),/Formal classroom IOA/);
 assert.match(integrityMarkup(report,state),/Missing review dates \(23\)/);
-assert.match(integrityMarkup(report,state),/verification not integrated/);
+assert.match(integrityMarkup(report,state),/Independent reliability coverage/);
+assert.ok(report.items.some(i=>i.key==='study:delivery-reliability'));
 assert.match(integrityMarkup(absent,state),/Evidence unavailable/);
 assert.match(integrityMarkup(report,state,{filter:'action'}),/data-si-level/);
 const escaped=integrityMarkup({...report,items:[{key:'x',caseId:null,level:'review',category:'Governance',title:'<script>bad()</script>',detail:'<img>',stage:'overview'}]},state);
@@ -57,3 +58,28 @@ assert.equal(empty.cases,0);
 assert.equal(empty.study[0].value,null);
 assert.match(integrityMarkup(empty,{}),/No active participant records/);
 console.log('Integrity model and rendering checks passed.');
+
+const firstReview={...evidence.delivery.data['001'].history[0],id:'current-delivery-revision'};
+const otherReview={...firstReview,id:'other-delivery-revision',study_date:'2027-01-15'};
+const reliabilityEvidence={...evidence,delivery:ok({'001':{history:[firstReview,otherReview]}}),reliability:ok({reviewers:[{authorized:true,account_ready:true}],assignments:[
+ {case_id:'001',primary_review_id:'current-delivery-revision',current:true,eligible:true,scope:'daily',date:'2027-01-14',submitted_at:'2027-01-16',agreements:2,disagreements:1,both_na:1},
+ {case_id:'001',primary_review_id:'other-delivery-revision',current:true,eligible:true,scope:'daily',date:'2027-01-15',reviewer_authorized:true},
+ {case_id:'001',primary_review_id:'old-revision',current:false,eligible:false,scope:'daily',date:'2027-01-14',submitted_at:'2027-01-16',agreements:3,disagreements:0,both_na:0},
+ {case_id:'001',primary_review_id:'cancelled',current:true,eligible:true,cancelled_at:'2027-01-17',submitted_at:'2027-01-16',agreements:3,disagreements:0}
+]})};
+const reliable=deliveryReview(c,reliabilityEvidence,'2027-02-12');
+assert.equal(reliable.independentVerified,1);
+assert.equal(reliable.independentPending,1);
+assert.equal(reliable.independentReviewedTarget,1);
+assert.equal(reliable.independentRequired,5);
+assert.equal(Math.round(reliable.independentAgreement*100)/100,66.67);
+assert.equal(reliable.independentApplicableAgreement,50);
+assert.equal(reliable.independentDaily,1);
+assert.equal(reliable.independentWeekly,0);
+assert.equal(reliable.sampleWeeks.length,1);
+const reliabilityReport=buildIntegrity(state,reliabilityEvidence,'2027-02-12');
+assert.ok(reliabilityReport.items.some(i=>i.key==='001:delivery-ioa-gap'));
+assert.ok(reliabilityReport.items.some(i=>i.key==='001:delivery-ioa-distribution'));
+assert.match(integrityMarkup(reliabilityReport,state),/Review assignments/);
+assert.match(integrityMarkup(reliabilityReport,state),/Exact item agreement/);
+console.log('Current independent reliability records and sampling target checks passed.');
