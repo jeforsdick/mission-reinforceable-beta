@@ -68,24 +68,32 @@ export function sameSchoolPair(rows,r){
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))>=5&&
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))<=30);
 }
-export async function mountSpringPlanner(root,client,{admin=false}={}){
+export async function mountSpringPlanner(root,client,{admin=false,researcherPreview=false}={}){
  if(!root||!client)return;
  if(root._mrPlannerAbort)root._mrPlannerAbort.abort();
  const controller=new AbortController(),token=Symbol('planner');root._mrPlanner=token;root._mrPlannerAbort=controller;
- let rows=[],members=[],roster=[],month=FIRST_MONTH,preview=false,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='';
+ let rows=[],members=[],roster=[],month=FIRST_MONTH,preview=researcherPreview,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='';
  const active=()=>root._mrPlanner===token&&!controller.signal.aborted;
  const adminView=()=>admin&&!preview;
- const state=r=>adminView()?(r.status==='open'?(r.claim_status||'available'):r.status):preview?(r.claimed_by?'filled':'available'):r.state;
+ const state=r=>adminView()?(r.status==='open'?(r.claim_status||'available'):r.status):preview?(r.status==='hold'?'hold':r.claimed_by?'filled':'available'):r.state;
  const available=r=>state(r)==='available';
  const nameOf=id=>roster.find(o=>o.id===id)?.display_name||'Observer';
- const visible=()=>ordered(rows.filter(r=>(!preview||!['hold','cancelled'].includes(r.status))&&(!mine||['requested','approved'].includes(state(r)))&&(!priority||r.ioa_target)&&(!school||r.school===school)));
+ const visible=()=>ordered(rows.filter(r=>(!preview||(researcherPreview?r.status!=='cancelled':!['hold','cancelled'].includes(r.status)))&&(!mine||['requested','approved'].includes(state(r)))&&(!priority||r.ioa_target)&&(!school||r.school===school)));
  const monthRows=()=>visible().filter(r=>monthStart(r.observation_date)===month);
  const opt=(v,label,selected)=>'<option value="'+e(v)+'" '+(selected===v?'selected':'')+'>'+e(label)+'</option>';
  const btn=(label,act,attrs='',outline=false)=>'<button type="button" class="mrp-button '+(outline?'mrp-outline':'')+'" data-act="'+act+'" '+attrs+(busy?' disabled':'')+'>'+label+'</button>';
  function notify(text){message=text;render();}
  async function reload(){
   try{
-   if(admin){
+   if(researcherPreview){
+    const permission=await client.rpc('is_research_admin');
+    if(permission.error||permission.data!==true){allowed=false;rows=[];render();return;}
+    const result=await client.from('research_spring_planner_slots')
+      .select('id,tier,teacher_initials,observation_date,planned_start,planned_end,school,phase,purpose,ioa_target,status,claimed_by,time_confirmed')
+      .order('observation_date').order('planned_start');
+    if(result.error)throw result.error;
+    allowed=true;rows=ordered(result.data||[]);
+   }else if(admin){
     const [s,m,o,a]=await Promise.all([
      client.from('research_spring_planner_slots').select('*').order('observation_date').order('planned_start'),
      client.from('research_spring_planner_members').select('*'),
@@ -146,11 +154,11 @@ export async function mountSpringPlanner(root,client,{admin=false}={}){
   const dayRows=byDate.get(mobileDay)||[];
   root.innerHTML='<section class="mrp-shell mrp-calendar-shell" aria-label="Spring observation calendar">'+
    '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Click an observation to manage its time or reservation.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
-   (admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
-   (preview?'<div class="mrp-notice">Observer preview only. Draft slots are shown for review; no sign-ups can be submitted from preview.</div>':'')+
+   (researcherPreview?'<a class="mrp-button mrp-outline" href="/research-admin/#spring-planner-section">Manage calendar</a>':admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
+   (preview?'<div class="mrp-notice">Researcher preview · Your draft schedule is visible here. Held enrollments are marked on hold. Observers see only published slots; reservations are disabled in this preview.</div>':'')+
    '<div class="mrp-calendar-toolbar"><div class="mrp-month-control">'+btn('‹','prev','aria-label="Previous month" '+(month===FIRST_MONTH?'disabled':''),true)+'<select aria-label="Choose month" data-filter="month">'+monthSelect+'</select>'+btn('›','next','aria-label="Next month" '+(month===LAST_MONTH?'disabled':''),true)+'</div>'+
    '<div class="mrp-filter-group"><select aria-label="Filter by school" data-filter="school">'+opt('','All schools',school)+schoolNames.map(s=>opt(s,s,school)).join('')+'</select><label class="mrp-check"><input type="checkbox" data-filter="priority" '+(priority?'checked':'')+'> Priority IOA only</label></div></div>'+
-   '<div class="mrp-calendar-sub"><div class="mrp-legend"><span><i class="mrp-legend-dot priority"></i>Priority IOA</span><span><i class="mrp-legend-dot available"></i>'+ (adminView()?'Draft / open':'Available')+'</span><span><i class="mrp-legend-dot booked"></i>Reserved</span><span><i class="mrp-legend-dot held"></i>'+ (adminView()?'On hold':'Filled')+'</span></div>'+
+   '<div class="mrp-calendar-sub"><div class="mrp-legend"><span><i class="mrp-legend-dot priority"></i>Priority IOA</span><span><i class="mrp-legend-dot available"></i>'+ (adminView()?'Draft / open':'Available')+'</span><span><i class="mrp-legend-dot booked"></i>Reserved</span><span><i class="mrp-legend-dot held"></i>'+ (adminView()||researcherPreview?'On hold':'Filled')+'</span></div>'+
    '<span class="mrp-calendar-count">'+slots.length+' observations'+(!adminView()?' · '+count+' priority open':'')+'</span></div>'+
    '<div class="mrp-message" role="status" aria-live="polite">'+e(message)+'</div>'+
    '<div class="mrp-calendar" aria-label="'+e(monthName(month))+' calendar"><div class="mrp-weekdays">'+['Mon','Tue','Wed','Thu','Fri'].map(d=>'<div>'+d+'</div>').join('')+'</div><div class="mrp-grid">'+monthGrid(month).map(d=>dayCell(d,byDate.get(d))).join('')+'</div></div>'+
@@ -174,7 +182,7 @@ export async function mountSpringPlanner(root,client,{admin=false}={}){
    if(!r.claimed_by&&!['hold','cancelled'].includes(r.status))actions+=btn('Put on hold','hold',attrs,true);
    if(!r.claimed_by&&r.status!=='cancelled')actions+=btn('Cancel slot','cancel',attrs,true);
   }else if(preview){
-   actions='<p class="mrp-notice">Preview only. Actual sign-up is available after publication and authorization.</p>';
+   actions='<p class="mrp-notice">Researcher preview only. To publish or change a slot, open Manage calendar.</p>';
   }else if(s==='available'){
    const peers=sameSchoolPair(rows.filter(available),r);
    if(peers.length){const pair=[r,peers[0]].sort((a,b)=>a.planned_start.localeCompare(b.planned_start));actions='<div class="mrp-pair"><strong>Same-school double observation</strong><p>'+pair.map(x=>e(initials(x)+' · '+timeRange(x))).join('<br>')+'</p><small>60 minutes of observation, plus classroom transition.</small></div>'+btn('Sign up for both observations','request-pair','data-ids="'+e(pair.map(x=>x.id).join(','))+'"')+btn('Sign up for this observation only','request',attrs,true);}
@@ -222,7 +230,7 @@ export async function mountSpringPlanner(root,client,{admin=false}={}){
   if(a==='day'){mobileDay=b.dataset.value;render();return;}
   if(a==='refresh'){reload();return;}
   if(a==='mine'){mine=!mine;priority=false;school='';render();return;}
-  if(a==='preview'&&admin){preview=!preview;mine=false;priority=false;school='';render();return;}
+  if(a==='preview'&&admin&&!researcherPreview){preview=!preview;mine=false;priority=false;school='';render();return;}
   if(a==='event'){showDetail(id);return;}
   if(a==='close'){root.querySelector('.mrp-dialog')?.close();detailId='';return;}
   if(a==='edit'&&adminView()){const r=rows.find(x=>x.id===id);if(r)showEdit(r);return;}
