@@ -9,7 +9,8 @@
   <link rel="stylesheet" href="/assets/site/site.css">
   <link rel="stylesheet" href="/observer/observer.css?v=20261018-mobile-review-outcomes-1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261018-manual-start-v1"></script>
+  <script type="module" src="/observer/observer.js?v=20261204-signup-1"></script>
+  <link rel="stylesheet" href="/shared/spring-planner.css?v=20261204-signup-1">
 </head>
 <body>
   <div class="site-shell">
@@ -66,14 +67,17 @@
 
         <nav class="observer-account-nav" aria-label="Observer account sections">
           <a class="open-training-link" href="https://www.missionreinforceable.com/observe/">Training</a>
-          <a href="#my-schedule">My Schedule</a>
+          <a href="#spring-signup">Sign up for observations</a>
+          <a href="#my-schedule">My Confirmed Sessions</a>
           <a id="research-admin-return" href="/research-admin/" hidden>← Research Admin</a>
         </nav>
+
+        <section id="spring-signup" aria-label="Spring fieldwork sign-up"><div id="spring-planner-observer"></div></section>
 
         <section id="my-schedule" class="observer-card">
           <div class="section-heading">
             <div><p class="eyebrow">My Schedule</p><h2>Assigned observation sessions</h2></div>
-            <p>Jess assigns sessions. Only sessions assigned to you appear here.</p>
+            <p>These are live observation assignments from the researcher. Provisional sign-ups above do not grant data collection access.</p>
           </div>
           <div id="assignment-list" class="assignment-list"></div>
         </section>
