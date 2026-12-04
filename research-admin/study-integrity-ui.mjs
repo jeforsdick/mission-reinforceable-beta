@@ -74,13 +74,22 @@ export function mountIntegrityMonitor(root,state){
  const token=Symbol('integrity');root._siToken=token;
  let report=null,filter='all',category='all';
  const active=()=>root._siToken===token&&window.__mrResearchAdminState===state;
- const render=()=>{if(active()&&report)root.innerHTML=integrityMarkup(report,state,{filter,category});};
+ const glance=document.getElementById('rw-integrity-glance');
+ const render=()=>{if(!active()||!report)return;root.innerHTML=integrityMarkup(report,state,{filter,category});if(glance)glance.innerHTML='<div class="si-glance"><strong>'+report.counts.action+' action items · '+report.counts.review+' research reviews</strong><p class="rw-note">'+report.counts.track+' monitoring flags · '+report.counts.pending+' data workflow gaps. Open Study Integrity to review the evidence and individual records.</p></div>';};
+
  async function refresh(){
   if(!active())return;
   root.innerHTML='<p class="rw-note" role="status">Checking research evidence…</p>';
-  const evidence=await loadIntegrityEvidence(state.client,researchCases(state));
-  if(!active())return;
-  try{report=buildIntegrity(state,evidence);render();}catch{root.innerHTML='<p role="alert">Integrity review unavailable. No compliance determination has been made.</p><button class="quiet" type="button" data-si-refresh>Retry</button>';}
+  if(glance)glance.innerHTML='<p class="rw-note">Checking research evidence…</p>';
+  try{
+   const evidence=await loadIntegrityEvidence(state.client,researchCases(state));
+   if(!active())return;
+   report=buildIntegrity(state,evidence);render();
+  }catch{
+   if(!active())return;
+   root.innerHTML='<p role="alert">Integrity review unavailable. No compliance determination has been made.</p><button class="quiet" type="button" data-si-refresh>Retry</button>';
+   if(glance)glance.innerHTML='<p class="rw-note">Evidence unavailable. Open Study Integrity to retry.</p>';
+  }
  }
  root.onclick=ev=>{
   const b=ev.target.closest('[data-si-refresh],[data-si-filter]');
