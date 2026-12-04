@@ -2,7 +2,8 @@ import { accountState, antecedentContext, readinessForCase } from './admin-model
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
-import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261009-intervention-focus-1';
+import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261204-research-2b';
+import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261204-research-2b';
 import { bindResearchWorkspace, renderResearchWorkspace } from './research-workspace.mjs?v=20261204-research-1';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
@@ -213,7 +214,7 @@ function editIntakeForm(row, teacher, coach) {
 
 async function openDetail(id, preferredTab = null) {
   const row = state.intakes.find(item => item.request_id === id); if (!row) return;
-  if (state.selected?.request_id !== id) resetMissionAuthoringState(state);
+  if (state.selected?.request_id !== id) { resetMissionAuthoringState(state); state.editingIntake=false; state.selectedTab='operations'; }
   show('loading-view'); state.selected = row;
   if (preferredTab) state.selectedTab = preferredTab;
   $('#print-intake').hidden = false;
@@ -237,14 +238,14 @@ async function openDetail(id, preferredTab = null) {
     const intakeContent = state.editingIntake && canEditIntake ? editIntakeForm(row, teacher, coach) : normalIntakeContent;
     state.intakeMessage = '';
     state.intakeDecisionMessage = '';
-    const preparedHeader = converted ? `<div class="case-header"><div><p class="eyebrow">Prepared research case</p><h1>${escapeHtml(converted.participant?.participant_code || 'Study case')}</h1><p><strong>Case code:</strong> ${escapeHtml(converted.case.case_code)} · <strong>Student alias:</strong> ${escapeHtml(converted.case.student_alias)}</p></div><div><div class="case-status" aria-label="Case status"><span class="pill">${escapeHtml(state.caseOperations?.current_phase || 'prebaseline')}</span><span class="${converted.case.active ? 'ready' : 'off'}">Game ${converted.case.active ? 'On' : 'Off'}</span><span class="${converted.protected_content?.present ? 'ready' : 'needs'}">Content ${converted.protected_content?.present ? 'ready' : 'needs action'}</span></div><button id="download-case-pdf" class="quiet case-report-button" type="button">Download Case PDF</button><small class="case-report-help">Choose Save as PDF in the print window.</small></div></div>`
+    const preparedHeader = converted ? renderParticipantHeader(row,state.caseOperations,converted,escapeHtml)
       : `<div class="hero"><div><p class="eyebrow">Submitted Intake</p><h1>${escapeHtml(row.teacher_name)} · ${escapeHtml(row.student_initials)}</h1><p>Request ${escapeHtml(row.request_id)} · Submitted ${formatDate(intakeDate(row))} · <span class="pill">${escapeHtml(row.status)}</span></p></div><div class="safeguard"><strong>Review, not approved BIP content</strong><span>The BIP/BSP remains the source of truth for individualized game content and final fidelity targets.</span></div></div>`;
-    const tabs = converted ? `<div class="case-tabs no-print" role="tablist" aria-label="Case detail sections"><button id="intake-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="intake-panel" tabindex="-1" data-tab="intake">Intake Information</button><button id="operations-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="operations-panel" tabindex="-1" data-tab="operations">Research Operations</button><button id="game-creation-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="game-creation-panel" tabindex="-1" data-tab="game-creation">Game Creation</button></div>` : '';
+    const tabs = converted ? `<div class="case-tabs no-print" role="tablist" aria-label="Case detail sections"><button id="intake-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="intake-panel" tabindex="-1" data-tab="intake">Case Information</button><button id="operations-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="operations-panel" tabindex="-1" data-tab="operations">Research Record</button><button id="game-creation-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="game-creation-panel" tabindex="-1" data-tab="game-creation">Game Studio</button></div>` : '';
     $('#detail').innerHTML = `<div class="print-heading"><strong>Mission: Reinforceable</strong><h1>Submitted Intake</h1><p>Request ${escapeHtml(row.request_id)} · Submitted ${formatDate(intakeDate(row))}</p></div>${preparedHeader}${tabs}
       <div id="intake-panel" class="tab-panel intake-workspace" role="tabpanel" aria-labelledby="intake-tab">${intakeContent}</div>
       ${converted ? `<div id="operations-panel" class="tab-panel operations-workspace" role="tabpanel" aria-labelledby="operations-tab">${readinessPanel(converted)}</div><div id="game-creation-panel" class="tab-panel game-creation-workspace" role="tabpanel" aria-labelledby="game-creation-tab">${gameCreationPanel(converted)}</div>` : ''}`;
     bindDetail();
-    if (converted) selectCaseTab(preferredTab || state.selectedTab || 'intake');
+    if (converted) selectCaseTab(preferredTab || state.selectedTab || 'operations');
     show('detail-view'); window.scrollTo(0, 0);
   } catch (error) { $('#error-message').textContent = error.message || 'Readiness checks failed.'; show('error-view'); }
 }
@@ -313,7 +314,9 @@ function bindDetail() {
   });
   $('#back-to-game-ready')?.addEventListener('click', () => {
     selectCaseTab('operations');
-    $('#operations-game-ready')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector('[data-operations-stage="setup"]')?.click();
+    const preparation=$('#operations-game-ready');if(preparation)preparation.open=true;
+    preparation?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('.go-teacher-account').forEach(button=>button.addEventListener('click', () => {
     selectCaseTab('intake');
@@ -460,34 +463,54 @@ function bindObservationControls(caseId){
  document.querySelectorAll('.edit-summary-form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();const f=new FormData(form),payload=recordPayload(form);operationRpc('research_admin_revise_classroom_observation_summary',{target_observation_id:form.dataset.observation,target_observation_note:f.get('observation_note')||null,target_ioa_note:f.get('ioa_note')||null,target_correction_reason:f.get('correction_reason'),target_teacher_fidelity_percent:payload.teacher_fidelity_percent,target_student_target_behavior_percent:payload.student_target_behavior_percent,target_teacher_fidelity_ioa_percent:payload.teacher_fidelity_ioa_percent,target_student_behavior_ioa_percent:payload.student_behavior_ioa_percent});}));
 }
 function bindOperationsStageNavigation(caseId){
- const validStages=['overview','setup','baseline','intervention','maintenance','closeout','history'];
  const storageKey=`mr-research-operations-stage:${caseId}`;
- const showStage=stage=>{
-  const selected=validStages.includes(stage)?stage:'overview';
+ const observationKey=`mr-research-observation-phase:${caseId}`;
+ const phaseKeys=['baseline','intervention','maintenance'];
+ let selected=resolveParticipantStage(sessionStorage.getItem(storageKey));
+ let selectedObservation=phaseKeys.includes(sessionStorage.getItem(observationKey))?sessionStorage.getItem(observationKey):observationPhase(state.caseOperations?.current_phase);
+ const renderObservationPhase=()=>{
+  document.querySelectorAll('[data-pw-observation-panel]').forEach(panel=>{panel.hidden=selected!=='observations'||panel.dataset.pwObservationPanel!==selectedObservation;});
+  document.querySelectorAll('[data-pw-observation-phase]').forEach(button=>{const active=button.dataset.pwObservationPhase===selectedObservation;button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);});
+ };
+ const showStage=(stage,focus=false)=>{
+  if(stage==='baseline')selectedObservation='baseline';
+  selected=resolveParticipantStage(stage);
   document.querySelectorAll('[data-operations-stage-panel]').forEach(panel=>{panel.hidden=panel.dataset.operationsStagePanel!==selected;});
   document.querySelectorAll('[data-operations-stage]').forEach(button=>{
     const active=button.dataset.operationsStage===selected;
-    button.setAttribute('aria-selected',String(active));
-    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+    button.classList.toggle('active',active);if(active&&focus)button.focus();
   });
-  sessionStorage.setItem(storageKey,selected);
+  renderObservationPhase();
+  sessionStorage.setItem(storageKey,selected);sessionStorage.setItem(observationKey,selectedObservation);
   const workspace=document.querySelector('.operations-workspace');
-  if(workspace) workspace.dataset.activeOperationsStage=selected;
+  if(workspace)workspace.dataset.activeOperationsStage=selected;
  };
- document.querySelectorAll('[data-operations-stage]').forEach(button=>button.addEventListener('click',()=>showStage(button.dataset.operationsStage)));
+ const tabs=[...document.querySelectorAll('[data-operations-stage]')];
+ tabs.forEach((button,index)=>{
+  button.addEventListener('click',()=>showStage(button.dataset.operationsStage));
+  button.addEventListener('keydown',event=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+   showStage(tabs[next].dataset.operationsStage,true);
+  });
+ });
+ document.querySelectorAll('[data-pw-observation-phase]').forEach(button=>button.addEventListener('click',()=>{selectedObservation=button.dataset.pwObservationPhase;showStage('observations');}));
  document.querySelectorAll('[data-operations-stage-target]').forEach(button=>button.addEventListener('click',()=>{
-  showStage(button.dataset.operationsStageTarget);
+  const target=button.dataset.operationsStageTarget;
+  if(target==='observations'&&button.dataset.pwPhase)selectedObservation=button.dataset.pwPhase;
+  else if(target==='observations')selectedObservation=observationPhase(state.caseOperations?.current_phase);
+  showStage(target);
   document.querySelector('.operations-subnav')?.scrollIntoView({behavior:'smooth',block:'start'});
  }));
  document.querySelectorAll('[data-setup-detail-target]').forEach(button=>button.addEventListener('click',()=>{
-  showStage('setup');
   const target=document.getElementById(button.dataset.setupDetailTarget);
   if(!target)return;
-  if(target.tagName==='DETAILS') target.open=true;
+  showStage(target.dataset.operationsStagePanel||'setup');
+  if(target.tagName==='DETAILS')target.open=true;
   target.scrollIntoView({behavior:'smooth',block:'start'});
  }));
- const stored=sessionStorage.getItem(storageKey);
- showStage(validStages.includes(stored)?stored:'overview');
+ showStage(sessionStorage.getItem(storageKey)||'overview');
 }
 function bindHistoryFilters(){
  const buttons=[...document.querySelectorAll('[data-history-filter]')];
@@ -726,7 +749,7 @@ function gameCreationPanel(data) {
   const source = state.publishedSource;
   const publishedManifest=source&&{setup_revision_id:source.source_setup_revision_id,resource_revision_id:source.source_resource_revision_id,missions:source.source_mission_revision_manifest};
   const draftChanged = Boolean(source&&manifest&&!sameDraftRevisionManifest(manifest,publishedManifest));
-  const published = { protected_content: data.protected_content, resource_map: data.resource_map, checklist: state.caseOperations?.checklist, case_code: state.authoringWorkspace.case.case_code, draft_changed: draftChanged, teacher_email: state.selected?.teacher_email || '', teacher_account_linked: Boolean(state.accounts.teacher?.profileId && data.participant?.auth_user_id === state.accounts.teacher.profileId), participant_is_test: data.participant?.is_test === true || state.participantReadiness?.is_test === true, email_enabled: state.communications?.game_login_email_enabled === true, phase: state.caseOperations?.current_phase || 'prebaseline', qa_game_access_enabled: state.qaGameAccess?.qa_access_enabled === true, qa_email_enabled: state.qaGameAccess?.qa_email_enabled === true, qa_email_start_date: state.qaGameAccess?.qa_email_start_date || null };
+  const published = { protected_content: data.protected_content, resource_map: data.resource_map, checklist: state.caseOperations?.checklist, case_code: state.authoringWorkspace?.case?.case_code || data.case?.case_code || '', draft_changed: draftChanged, teacher_email: state.selected?.teacher_email || '', teacher_account_linked: Boolean(state.accounts.teacher?.profileId && data.participant?.auth_user_id === state.accounts.teacher.profileId), participant_is_test: data.participant?.is_test === true || state.participantReadiness?.is_test === true, email_enabled: state.communications?.game_login_email_enabled === true, phase: state.caseOperations?.current_phase || 'prebaseline', qa_game_access_enabled: state.qaGameAccess?.qa_access_enabled === true, qa_email_enabled: state.qaGameAccess?.qa_email_enabled === true, qa_email_start_date: state.qaGameAccess?.qa_email_start_date || null };
   return renderGameCreation(state.authoringWorkspace, state.missionSelection, state.missionDraft, state.missionNav, state.missionMessage, published, state.authoringLoadError, state.setupDraft, state.resourceDraft, state.setupMessage, state.resourceMessage, state.fullDraftCheck, state.publishResult);
 }
 
@@ -1291,7 +1314,7 @@ $('#sign-out').addEventListener('click', signOut); $('.sign-out-action').addEven
 bindResearchWorkspace({getState:()=>state,goHome:renderHome,openCase:(caseId,tab,stage)=>{
  const row=state.intakes.find(item=>item.converted_case_id===caseId);
  if(!row){window.alert('No linked intake is available for this case. Review Advanced case tools or the intake queue.');return;}
- if(tab==='operations'&&['overview','setup','baseline','intervention','maintenance','closeout','history'].includes(stage||'overview'))sessionStorage.setItem(`mr-research-operations-stage:${caseId}`,stage||'overview');
+ if(tab==='operations'){sessionStorage.setItem(`mr-research-operations-stage:${caseId}`,resolveParticipantStage(stage||'overview'));if(stage==='baseline')sessionStorage.setItem(`mr-research-observation-phase:${caseId}`,'baseline');else if(stage==='observations')sessionStorage.removeItem(`mr-research-observation-phase:${caseId}`);}
  void openDetail(row.request_id,['operations','intake','game-creation'].includes(tab)?tab:'operations');
 }});
 start();
