@@ -83,3 +83,15 @@ assert.ok(reliabilityReport.items.some(i=>i.key==='001:delivery-ioa-distribution
 assert.match(integrityMarkup(reliabilityReport,state),/Review assignments/);
 assert.match(integrityMarkup(reliabilityReport,state),/Exact item agreement/);
 console.log('Current independent reliability records and sampling target checks passed.');
+
+const teacherResponse={id:'measure-1',case_id:'001',study_id:'MR-001',measure:'tses_pre',is_current:true,finished:false,response_date:'2027-01-05',items:[null,2,3,4,5,6,7,8,9,1,2,3],revision_number:1};
+const teacherCase={case_id:'001',study_id:'MR-001',phase_history:[baseline,intervention],measures:[{measure_key:'tses_pre',status:'pending'},{measure_key:'urp_ir',status:'complete'}],weeks:[]};
+const teacherEvidence={...reliabilityEvidence,teacherResponses:ok({cases:[teacherCase],responses:[teacherResponse]})};
+const teacherReport=buildIntegrity(state,teacherEvidence,'2027-02-12');
+assert.ok(teacherReport.items.some(i=>i.key==='001:measure-import'));
+assert.ok(teacherReport.items.some(i=>i.key==='001:measure-mismatch'));
+assert.ok(teacherReport.items.some(i=>i.key==='001:measure-score-gaps'));
+assert.ok(teacherReport.items.some(i=>i.key==='002:teacher-code-link'));
+assert.ok(!teacherReport.items.some(i=>i.key==='study:external-measures'));
+assert.match(integrityMarkup(teacherReport,state),/Reconcile measures/);
+console.log('Teacher-response evidence reconciliation checks passed.');
