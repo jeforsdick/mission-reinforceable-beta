@@ -1,3 +1,4 @@
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-signup-1";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -204,6 +205,7 @@ async function loadPortal() {
 
   renderAssignments(slots.data||[]);
   show("portal-view");
+  mountSpringPlanner($("spring-planner-observer"),client);
 
   const next=new URL(window.location.href).searchParams.get("next");
   if(next==="/observe/"||next==="/observe") window.location.replace(CANONICAL_ORIGIN+"/observe/");
