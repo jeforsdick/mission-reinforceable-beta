@@ -200,7 +200,10 @@ function renderCaseSetup(item) {
 function renderSlot(slot) {
   var secondary = slot.secondary_observer_id ? " + " + observerName(slot.secondary_observer_id) : "";
   var buttons = "";
-  if (slot.attendance_status === "unchecked" && slot.status !== "completed") {
+  var linkedPlan=(dashboard.plannerLinks||[]).find(function(p){return p.live_slot_id===slot.id;});
+  if (linkedPlan) {
+    buttons='<div class="slot-actions"><button type="button" class="mini-action" data-planner-slot="'+esc(linkedPlan.id)+'">Review in semester calendar</button></div>';
+  } else if (slot.attendance_status === "unchecked" && slot.status !== "completed") {
     buttons = '<div class="slot-actions">' +
       '<button class="mini-action" data-present="' + slot.id + '">Student present</button>' +
       '<button class="mini-action" data-absent="' + slot.id + '">Absent</button>' +
@@ -373,6 +376,12 @@ function bind() {
     });
   });
 
+  target.querySelectorAll("[data-planner-slot]").forEach(function(button){
+    button.addEventListener("click",function(){
+      location.hash="calendar";
+      window.dispatchEvent(new CustomEvent("mr-open-planner-slot",{detail:{id:button.dataset.plannerSlot}}));
+    });
+  });
   target.querySelectorAll("[data-present]").forEach(function (button) {
     button.addEventListener("click", async function () {
       var result = await window.__mrResearchAdminClient.from("research_observation_schedule_slots")
@@ -405,9 +414,10 @@ async function load() {
     client.from("research_case_observation_schedule").select("*").eq("active", true),
     client.from("research_observation_schedule_slots").select("*").gte("observation_date", start).lte("observation_date", end).order("observation_date"),
     client.from("research_observer_clearance").select("*"),
-    client.rpc("research_admin_observer_training_dashboard")
+    client.rpc("research_admin_observer_training_dashboard"),
+    client.from("research_spring_planner_slots").select("id,live_slot_id").not("live_slot_id","is",null)
   ]);
-  var error = responses[0].error || responses[1].error || responses[2].error || responses[3].error;
+  var error = responses[0].error || responses[1].error || responses[2].error || responses[3].error || responses[4].error;
   if (error) {
     target.innerHTML = '<section class="panel schedule-panel"><p class="attention">Weekly schedule could not load: ' + esc(error.message) + '</p></section>';
     return;
@@ -421,6 +431,7 @@ async function load() {
     observers: state.observationData && state.observationData.observers ? state.observationData.observers : [],
     clearance: Object.fromEntries((responses[2].data || []).map(function (x) { return [x.observer_id, x.clearance_status]; })),
     training: responses[3].data || [],
+    plannerLinks: responses[4].data || [],
     state: state
   };
   render();
