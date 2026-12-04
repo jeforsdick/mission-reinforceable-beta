@@ -155,7 +155,7 @@ export async function mountSpringPlanner(root,client,{admin=false}={}){
  root.addEventListener('click',event=>{
   if(!active())return;const b=event.target.closest('[data-act]');if(!b||busy)return;
   const a=b.dataset.act,id=b.dataset.id,ids=id?[id]:[...selected];
-  if(a==='mode'){mode=b.dataset.value;render();return;}
+  if(a==='mode'){mode=b.dataset.value;if(mode==='mine'){priority=false;school='';period='';status='';}render();return;}
   if(a==='prev'||a==='next'){week=dateAdd(week,a==='prev'?-7:7);render();return;}
   if(a==='refresh'){reload();return;}
   if(a==='clear-filters'){school='';period='';status='';priority=false;render();return;}
