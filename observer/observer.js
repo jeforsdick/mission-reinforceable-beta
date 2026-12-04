@@ -1,3 +1,4 @@
+import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
 import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-5";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
@@ -226,6 +227,7 @@ async function loadPortal() {
   renderAssignments(slots.data||[]);
   show("portal-view");
   void loadScheduleNotices();
+  mountDeliveryReviewer($("observer-delivery-reliability"),client);
   mountSpringPlanner($("spring-planner-observer"),client,{researcherPreview:observerType==="primary_researcher"&&clearanceStatus!=="revoked"});
 
   const next=new URL(window.location.href).searchParams.get("next");
