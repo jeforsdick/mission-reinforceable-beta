@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { monday, dateAdd, travelWarnings, coverage, mountSpringPlanner, escapeHtml, monthStart, shiftMonth, monthGrid, sameSchoolPair } from './spring-planner.mjs';
+import { monday, dateAdd, travelWarnings, coverage, mountSpringPlanner, escapeHtml, monthStart, shiftMonth, monthGrid, sameSchoolPair, replacementCandidates, activePlan, ioaReview, fieldworkToday } from './spring-planner.mjs';
 const a={id:'a',tier:1,teacher_initials:'AB',observation_date:'2027-01-05',planned_start:'09:00:00',planned_end:'09:30:00',school:'Example Elementary',phase:'baseline',purpose:'Initial',ioa_target:true,status:'open',state:'available',time_confirmed:false};
 const b={...a,id:'b',tier:2,teacher_initials:'CD',planned_start:'09:45:00',planned_end:'10:15:00',ioa_target:false};
 const c={...a,id:'c',tier:3,teacher_initials:'EF',school:'Another Elementary',observation_date:'2027-02-04'};
@@ -66,3 +66,24 @@ const unauthorizedPreview={innerHTML:'',addEventListener(){},querySelector(){ret
 await mountSpringPlanner(unauthorizedPreview,{rpc:async()=>({data:false}),from(){throw Error('Must not query draft data without verified admin role')}},{researcherPreview:true});
 assert.match(unauthorizedPreview.innerHTML,/sign-up access is not enabled/);
 console.log('Verified researcher preview access and read-only behavior.');
+
+assert.equal(fieldworkToday(new Date('2027-01-06T01:00:00Z')),'2027-01-05');
+const cancelled={...a,id:'missed',status:'cancelled',disruption:{resolution:'pending'}};
+const historical={...a,id:'historical',observation_date:'2027-01-06',superseded_at:'2026-12-04',status:'cancelled'};
+const reservedPhase={...a,id:'next-phase',observation_date:'2027-01-12',phase:'intervention'};
+const blocked={...b,id:'other-school',observation_date:'2027-01-07',school:'Other Elementary',planned_start:'09:15:00',planned_end:'09:45:00'};
+assert.equal(activePlan(cancelled),false);
+assert.equal(activePlan(historical),false);
+assert.equal(activePlan({...a,live:{status:'needs_reschedule'}}),false);
+const candidates=replacementCandidates(cancelled,[cancelled,historical,reservedPhase,blocked],'2027-01-05');
+assert.equal(candidates[0].date,'2027-01-11');
+assert.ok(candidates.every(x=>x.date<'2027-01-12'));
+const review=ioaReview([a,cancelled,{...a,id:'approved',claim_status:'approved',observation_date:'2027-01-07'}],[{tier:1,phase:'baseline',finalized:4,formal_ioa:1,summary_only:1}],'2027-01-05')[0].phases[0];
+assert.equal(review.count,2);
+assert.equal(review.completed,4);
+assert.equal(review.formal,1);
+assert.equal(review.summaryOnly,1);
+assert.equal(review.actualGap,1);
+assert.equal(review.approved,1);
+assert.equal(review.remainingPriority,2);
+console.log('Disruption, replacement and distinct formal IOA checks passed.');
