@@ -1,3 +1,4 @@
+import {makeSpringPlan,summarizePlan,validateSpringPlan} from './spring-schedule-plan.mjs';
 const target = document.getElementById("weekly-schedule-dashboard");
 
 function esc(value) {
@@ -254,6 +255,45 @@ function renderDay(date) {
     '</form></details></section>';
 }
 
+
+var springIncludeFifth = true;
+var springPositionFilter = "";
+var springOnlyIOA = false;
+function springCaseLabel(position) {
+  const cases=activeCases().filter(c=>!c.is_test && Number(c.protocol?.stagger_position)===position);
+  return cases.length===1 ? caseLabel(cases[0]) : "Tier "+position+(position===5?" (conditional)":"");
+}
+function renderSpringPlan() {
+  const rows=makeSpringPlan({includeFifth:springIncludeFifth});
+  const issues=validateSpringPlan(rows);
+  const summaries=summarizePlan(rows);
+  const display=rows.filter(r=>(!springPositionFilter||String(r.position)===springPositionFilter)&&(!springOnlyIOA||r.ioaTarget));
+  return '<details class="schedule-config-details" id="spring-plan-panel"><summary>Spring 2027 · Semester planning &amp; IOA sign-up template</summary>'+
+    '<p>Provisional schedule only. Dates are not phase changes or observation assignments. Confirm enrollment, classroom times, travel and observer eligibility before scheduling live sessions.</p>'+
+    '<div class="spring-plan-controls"><label><input id="spring-fifth" type="checkbox" '+(springIncludeFifth?'checked':'')+'> Include conditional fifth tier</label>'+
+    '<label>Filter <select id="spring-tier"><option value="">All tiers</option>'+summaries.map(s=>'<option value="'+s.position+'" '+(springPositionFilter===String(s.position)?'selected':'')+'>'+esc(springCaseLabel(s.position))+'</option>').join('')+'</select></label>'+
+    '<label><input id="spring-ioa" type="checkbox" '+(springOnlyIOA?'checked':'')+'> IOA opportunities only</label>'+
+    '<button id="spring-export" class="quiet" type="button">Export full sign-up CSV</button></div>'+
+    '<p><strong>'+rows.length+' provisional sessions · '+rows.filter(r=>r.ioaTarget).length+' target IOA sessions</strong></p>'+
+    (issues.length?'<p class="attention">'+esc(issues.join('; '))+'</p>':'<p>Template checks passed: initial overlap, planned minimums, cross-tier probes and final series. Actual research readiness must be reviewed separately.</p>')+
+    '<div class="spring-plan-table"><table><thead><tr><th>Date</th><th>Tier</th><th>Phase</th><th>Purpose</th><th>IOA</th><th>Window</th></tr></thead><tbody>'+
+    display.map(r=>'<tr><td>'+esc(r.date)+'</td><td>'+esc(springCaseLabel(r.position))+(r.position===5?' (hold until enrolled)':'')+'</td><td>'+esc(r.phase)+'</td><td>'+esc(r.purpose.replaceAll('_',' '))+'</td><td>'+(r.ioaTarget?'Requested':'Optional')+'</td><td>'+(r.position===2?'Afternoon planning window':'TBD')+'</td></tr>').join('')+
+    '</tbody></table></div><p><small>Export uses generic tier labels and no participant names. Sign-ups in the export are provisional; they do not grant live data access. Website self-sign-up requires separate protected backend support.</small></p></details>';
+}
+function bindSpringPlan() {
+  function refresh() {render(); target.querySelector("#spring-plan-panel").open=true;}
+  target.querySelector("#spring-fifth")?.addEventListener("change",e=>{springIncludeFifth=e.target.checked;if(!springIncludeFifth&&springPositionFilter==="5")springPositionFilter="";refresh();});
+  target.querySelector("#spring-tier")?.addEventListener("change",e=>{springPositionFilter=e.target.value;refresh();});
+  target.querySelector("#spring-ioa")?.addEventListener("change",e=>{springOnlyIOA=e.target.checked;refresh();});
+  target.querySelector("#spring-export")?.addEventListener("click",()=>{
+    const rows=makeSpringPlan({includeFifth:springIncludeFifth});
+    const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+    const fields=[['Date','Tier','Phase','Purpose','Time window','IOA target','Primary observer','Secondary observer sign-up','Status'],...rows.map(r=>[r.date,'Tier '+r.position,r.phase,r.purpose,r.position===2?'Afternoon; exact time TBD':'TBD',r.ioaTarget?'Requested':'Optional','Primary researcher','',r.position===5?'Conditional hold':'Provisional'])];
+    const blob=new Blob([fields.map(row=>row.map(quote).join(',')).join('\n')],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='MR-spring-2027-provisional-signups.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+}
+
 function render() {
   if (!dashboard) return;
   var summary = weeklySummary();
@@ -286,12 +326,13 @@ function render() {
       '<summary>Routine setup & weekly case progress</summary>' +
       '<div class="schedule-case-grid">' + (activeCases().length ? activeCases().map(renderCaseSetup).join("") : '<p>No active study cases.</p>') + '</div>' +
     '</details>' +
-    '</section>';
+    renderSpringPlan() + '</section>';
 
   bind();
 }
 
 function bind() {
+  bindSpringPlan();
   target.querySelector("#prev-week")?.addEventListener("click", function () { currentWeek = addDays(currentWeek, -7); load(); });
   target.querySelector("#next-week")?.addEventListener("click", function () { currentWeek = addDays(currentWeek, 7); load(); });
 
