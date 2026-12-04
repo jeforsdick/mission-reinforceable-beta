@@ -1,4 +1,4 @@
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-3";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-4";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
