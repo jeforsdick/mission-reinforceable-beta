@@ -65,13 +65,13 @@ export function deliveryReview(c,evidence,today=dateKey()){
 // Each check communicates what is observable. No auto-passing visual analysis, IRB, or observer-independent reliability.
 export function buildIntegrity(state,evidence={},today=dateKey()){
  const cases=researchCases(state),items=[],caseReports=[],study=[];
- check(items,null,'approved-protocol','review','Confirm final protocol documentation','Working December specification: concurrent multiple-probe, 20 instructional days and three planned maintenance probes. Latest approval/amendment and committee design decision require verification.','overview','Governance');
+ check(items,null,'approved-protocol','review','Confirm approved protocol','Working plan: concurrent multiple-probe, 20 instructional days, 3 maintenance probes. Verify current IRB approval and committee decision.','overview','Governance');
  const teacherData=data(evidence,'teacherResponses');
  const teacherRows=teacherData?reconciliationRows(teacherData):[];
- if(!teacherData)check(items,null,'external-measures','review','Teacher response evidence unavailable','Coded response reconciliation could not be loaded. Unknown responses are not missing responses.','teacher-reconciliation','Data readiness');
- check(items,null,'qualitative-workflow','pending','Qualitative evidence reconciliation','Weekly open-ended responses and interview data remain in authorized external storage. Reconcile qualitative records and scoring decisions separately before final analysis.','teacher-reconciliation','Data readiness');
- if(!readAvailable(evidence,'reliability'))check(items,null,'delivery-reliability','review','Independent delivery reliability evidence unavailable','The required second-reviewer records could not be loaded. Unknown evidence is not zero.','delivery-reliability','Delivery fidelity');
- else if(cases.length&&!(data(evidence,'reliability')?.reviewers||[]).some(r=>r.authorized===true&&r.account_ready===true))check(items,null,'delivery-reviewer','action','Authorize a trained independent delivery reviewer','Confirm approved personnel status and training on this checklist before granting access. Classroom observation qualification is not enough.','delivery-reliability','Delivery fidelity');
+ if(!teacherData)check(items,null,'external-measures','review','Teacher response evidence unavailable','Unable to load coded responses. Missing status unknown.','teacher-reconciliation','Data readiness');
+ check(items,null,'qualitative-workflow','pending','Qualitative evidence reconciliation','Reconcile interview and open-ended responses in approved storage before analysis.','teacher-reconciliation','Data readiness');
+ if(!readAvailable(evidence,'reliability'))check(items,null,'delivery-reliability','review','Independent delivery reliability evidence unavailable','Unable to load independent reviewer records. Coverage unknown.','delivery-reliability','Delivery fidelity');
+ else if(cases.length&&!(data(evidence,'reliability')?.reviewers||[]).some(r=>r.authorized===true&&r.account_ready===true))check(items,null,'delivery-reviewer','action','Authorize a trained independent delivery reviewer','Verify research authorization and delivery-checklist training.','delivery-reliability','Delivery fidelity');
  const entered=cases.filter(c=>phasePeriod(c,'baseline',today));
  const launched=cases.map(c=>({c,p:phasePeriod(c,'intervention',today)})).filter(x=>x.p);
  const firstLaunch=launched.map(x=>x.p.start).sort()[0];
@@ -80,7 +80,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
  const duplicateTiers=[...tiers].filter(([,n])=>n>1).map(([tier])=>tier);
  if(duplicateTiers.length)check(items,null,'duplicate-staggers','review','Reconcile duplicated stagger assignments','More than one current real record has position '+duplicateTiers.join(', ')+'. Tier-level reliability totals cannot be safely attributed until the assignments are reconciled.','overview','Design');
  const outOfOrder=launched.some(a=>launched.some(b=>a.c.id!==b.c.id&&Number(a.c.protocol?.stagger_position)>Number(b.c.protocol?.stagger_position)&&a.p.start<=b.p.start));
- if(outOfOrder)check(items,null,'stagger-order','review','Review intervention introduction order','Actual intervention start dates do not show the planned sequential stagger order. Review documented exceptions, dates and temporal ordering; never adjust records to match the plan.','overview','Design');
+ if(outOfOrder)check(items,null,'stagger-order','review','Review intervention introduction order','Intervention start dates differ from the planned order. Review dates and documented exceptions.','overview','Design');
  const common=entered.length?daysOf(phaseRows(entered[0],'baseline',today)).filter(d=>(!firstLaunch||d<firstLaunch)&&entered.every(c=>phaseRows(c,'baseline',today).some(r=>r.observation_date===d))):[];
  if(entered.length>=2&&firstLaunch&&common.length<P.initialProbes)check(items,null,'initial-overlap','review','Initial concurrent probe overlap',common.length+' shared baseline dates before first intervention; working target is three. Check participation timing and the actual measurement occasions.','observations','Design');
  if(launched.length&&entered.length<2)check(items,null,'concurrency','review','Concurrent enrollment evidence','Fewer than two records have a baseline start. Verify actual enrollment and design before interpreting concurrency.','overview','Design');
@@ -119,7 +119,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    const previousDates=measurementDates.filter(d=>d<ip.start).slice(-P.finalProbes);
    const observed=previousDates.filter(d=>bDates.includes(d)).length;
    if(previousDates.length<P.finalProbes||observed<P.finalProbes)check(items,c,'final-series','review','Final pre-intervention probe series',observed+' of '+P.finalProbes+' latest shared measurement dates have baseline points for this tier. Review timing and consecutive occasions.','observations','Design');
-   check(items,c,'visual-analysis','review','Review baseline interpretation','Check recorded phase-decision rationale, level, trend, variability, and separation of conditions. Counts alone cannot establish experimental control.','overview','Design');
+   check(items,c,'visual-analysis','review','Review baseline interpretation','Review level, trend, variability, condition separation and phase-decision rationale.','overview','Design');
   }
   if(bp&&(tier||0)>1){
    const weeks=[...new Set(schoolDays(bp.start,bp.end).map(weekStart))].filter(w=>addDays(w,4)<=bp.end);
@@ -186,12 +186,12 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    if(low.length)check(items,c,'intervention-frequency','track','Intervention observation frequency',low.length+' completed school week(s) below approximately three finalized observations. Review instructional disruptions; this is a planning target.','observations','Design');
    if(delivery?.missing?.length)check(items,c,'delivery-missing','action','Procedural fidelity reviews due',delivery.missing.length+' daily/weekly review period(s) lack a current checklist. Missing review is not a failed component.','intervention','Delivery fidelity');
    if(delivery&&delivery.independentVerified!==null&&delivery.independentRequired>delivery.independentVerified)check(items,c,'delivery-ioa-gap',delivery.period.closed?'review':'track','Independent delivery fidelity sampling',delivery.independentVerified+' completed current comparisons / '+delivery.independentRequired+' planned minimum for due records; '+delivery.independentPending+' assigned and pending. Minimum for recorded primary reviews: '+delivery.independentReviewedTarget+'. Spread checks across teachers and intervention periods.','delivery-reliability','Delivery fidelity');
-   if(delivery&&delivery.independentVerified!==null&&delivery.independentVerified>0&&delivery.dueWeeks.length>1&&delivery.sampleWeeks.length===1)check(items,c,'delivery-ioa-distribution','track','Review delivery reliability distribution','Completed pairs are concentrated in one calendar week. Consider sampling additional periods rather than interpreting the count alone.','delivery-reliability','Delivery fidelity');
+   if(delivery&&delivery.independentVerified!==null&&delivery.independentVerified>0&&delivery.dueWeeks.length>1&&delivery.sampleWeeks.length===1)check(items,c,'delivery-ioa-distribution','track','Review delivery reliability distribution','Review IOA sampling across additional weeks.','delivery-reliability','Delivery fidelity');
    if(delivery?.failures?.length)check(items,c,'delivery-failures','review','Intervention delivery exceptions',delivery.failures.length+' component(s) scored No across recorded reviews; inspect the underlying evidence.','intervention','Delivery fidelity');
    if(delivery?.reports&&delivery.reports.completed<delivery.reports.expected)check(items,c,'weekly-reports','action','Weekly teacher reports pending',delivery.reports.completed+' completed / '+delivery.reports.expected+' expected reporting weeks.','measures','Teacher measures');
    if(delivery&&delivery.reviewed===null)check(items,c,'delivery-load','review','Delivery review evidence unavailable','Procedural fidelity could not be loaded.','intervention','Delivery fidelity');
    if(delivery&&delivery.reports===null)check(items,c,'weekly-load','review','Weekly report evidence unavailable','Report administration evidence could not be loaded.','measures','Teacher measures');
-   if(delivery&&delivery.days>0&&!delivery.adherence)check(items,c,'adherence-load','review','Mission adherence evidence unavailable','Expected and completed mission-day counts could not be loaded.','intervention','Exposure');
+   if(delivery&&delivery.days>0&&!delivery.adherence)check(items,c,'adherence-load','review','Mission adherence evidence unavailable','Mission-day counts unavailable.','intervention','Exposure');
   }
   const gameOn=c.case_active===true||c.participant_active===true,reminders=c.prepared_content?.reminders_enabled===true;
   if(['prebaseline','baseline','maintenance','complete','withdrawn'].includes(phase)&&(gameOn||reminders))check(items,c,'condition-access','review','Check intervention condition separation','Game or reminders appear enabled outside intervention. Verify teacher access and actual delivery history.','intervention','Delivery fidelity');

@@ -1,5 +1,5 @@
-import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-batch5";
+import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-copy2";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -147,7 +147,7 @@ async function loadScheduleNotices(){
   if(result.error)throw result.error;
   if(token!==noticeLoad||$("portal-view").hidden)return;
   const rows=Array.isArray(result.data)?result.data:[];
-  root.innerHTML=rows.length?rows.map(n=>'<article class="mrp-observer-notice"><div><strong>Observation will not take place</strong><p>'+escapeHtml(dateLabel(n.observation_date))+' · '+escapeHtml(timeLabel(n.planned_start))+'–'+escapeHtml(timeLabel(n.planned_end))+'</p><small>Do not travel for this session. Check your assignments for updates.</small></div>'+(n.acknowledged_at?'<span class="mrp-notice-ack">Acknowledged</span>':'<button type="button" class="mrp-button" data-ack-notice="'+escapeHtml(n.id)+'">Acknowledge</button>')+'</article>').join(''):'<p class="empty-state">No recent schedule notices.</p>';
+  root.innerHTML=rows.length?rows.map(n=>'<article class="mrp-observer-notice"><div><strong>Observation will not take place</strong><p>'+escapeHtml(dateLabel(n.observation_date))+' · '+escapeHtml(timeLabel(n.planned_start))+'–'+escapeHtml(timeLabel(n.planned_end))+'</p><small>Do not travel. Check updated assignments.</small></div>'+(n.acknowledged_at?'<span class="mrp-notice-ack">Acknowledged</span>':'<button type="button" class="mrp-button" data-ack-notice="'+escapeHtml(n.id)+'">Acknowledge</button>')+'</article>').join(''):'<p class="empty-state">No recent schedule notices.</p>';
   root.querySelectorAll('[data-ack-notice]').forEach(button=>button.addEventListener('click',async()=>{
    button.disabled=true;
    try{const response=await client.rpc("research_observer_ack_spring_notice",{target_notice_id:button.dataset.ackNotice});if(response.error)throw response.error;await loadScheduleNotices();}
@@ -203,13 +203,13 @@ async function loadPortal() {
   const anyTraining=Boolean((attempts.data||[]).length||(feedback.data||[]).length||(questions.data||[]).length);
   if(observerType==="primary_researcher"){
     $("training-status-label").textContent="Researcher access";
-    $("training-status-help").textContent="Observer training is not required for your primary researcher role.";
+    $("training-status-help").textContent="Training not required for primary researcher.";
   }else if(clearanceStatus==="cleared"){
     $("training-status-label").textContent="Training complete";
     $("training-status-help").textContent="You are cleared for independent observations.";
   }else if(kai&&kai.qualified===false){
     $("training-status-label").textContent="Qualification needs review";
-    $("training-status-help").textContent="Jess will review your qualification attempt and next steps with you.";
+    $("training-status-help").textContent="Contact Jess to review your attempt.";
   }else if(onlineComplete){
     $("training-status-label").textContent="Online qualification complete";
     $("training-status-help").textContent="Field calibration is still required before independent collection.";
@@ -228,7 +228,7 @@ async function loadPortal() {
   );
   if (observerType==="primary_researcher" && clearanceStatus!=="revoked") {
     $("readiness-status").textContent="Researcher collection access ready";
-    $("readiness-help").textContent="You may be assigned as a backup primary observer or as the paired calibration / IOA observer.";
+    $("readiness-help").textContent="Eligible for primary or paired observations.";
   } else if (clearanceStatus==="cleared") {
     $("readiness-status").textContent="Cleared for independent observations";
     $("readiness-help").textContent="Open an assigned session on its scheduled date to collect data.";
@@ -241,7 +241,7 @@ async function loadPortal() {
   } else {
     $("readiness-status").textContent="Live collection locked";
     $("readiness-help").textContent=onlineComplete
-      ?"Online qualification is complete; a supported field-calibration session is the next step."
+      ?"Complete supported field calibration."
       :"Complete training and calibration before independent collection.";
   }
 
@@ -298,7 +298,7 @@ function renderSession() {
 
   if (slot.status==="completed" || slot.observation_id) {
     $("session-status").textContent="Completed";
-    $("session-status-help").textContent="This scheduled session is linked to a finalized dissertation observation.";
+    $("session-status-help").textContent="Observation finalized.";
     $("submitted-title").textContent="Observation completed";
     $("submitted-help").textContent="The session has been finalized and linked automatically.";
     $("submitted-view").hidden=false;
@@ -307,11 +307,11 @@ function renderSession() {
   if (record?.status==="submitted") {
     $("session-status").textContent="Submitted";
     $("session-status-help").textContent=slot.secondary_role
-      ?"Your independent record is locked while the paired observer finishes."
+      ?"Your record is locked. Await paired submission."
       :"Your record has been submitted.";
     $("submitted-title").textContent="Your observation is submitted";
     $("submitted-help").textContent=slot.secondary_role
-      ?"No comparison is shown here. The system will pair the records after both observers submit."
+      ?"Comparison follows both submissions."
       :"The observation is waiting for finalization.";
     $("submitted-view").hidden=false;
     return;
@@ -320,7 +320,7 @@ function renderSession() {
   $("session-status").textContent=packet.ready_to_start?"Ready for collection":"Not ready";
   $("session-status-help").textContent=packet.ready_to_start
     ?"Review the case information, test the audible cue, then start."
-    :"This session cannot start yet. Check clearance, date, phase, setup, and checklist status.";
+    :"Check clearance, date, phase, setup and checklist.";
   $("session-preflight").hidden=false;
   $("start-live-observation").disabled=!packet.ready_to_start;
   if (record?.status==="draft") {
@@ -791,8 +791,8 @@ async function submitObservation() {
   $("submitted-view").hidden=false;
   $("submitted-title").textContent=result.data.completed?"Observation completed":"Your observation is submitted";
   $("submitted-help").textContent=result.data.waiting_for_partner
-    ?"Your record is locked. The paired observer still submits independently; the system will calculate agreement and finalize automatically after both are in."
-    :"The scheduled session has been finalized and linked automatically.";
+    ?"Record locked. Await independent paired submission and IOA."
+    :"Observation finalized.";
 }
 async function openTraining(event){
   event?.preventDefault();
@@ -865,7 +865,7 @@ $("manual-options-button").addEventListener("click",async()=>{
   const options=Array.isArray(result.data)?result.data:[];
   $("manual-controls").hidden=!options.length;
   $("manual-case-select").innerHTML=options.map(c=>'<option value="'+escapeHtml(c.case_id)+'">'+escapeHtml(c.case_code)+' · '+escapeHtml(c.routine||"Observation")+(c.today_slot_id?" · already scheduled today":" · create same-day session")+'</option>').join("");
-  $("manual-message").textContent=options.length?"Choose an authorized case. Your normal 30-minute data collection form will open.":"No eligible cases are available for your account today. Contact the research administrator.";
+  $("manual-message").textContent=options.length?"Select an assigned case to open the 30-minute form.":"No eligible cases today. Contact Research Admin.";
 });
 $("manual-start-button").addEventListener("click",async()=>{
   const caseId=$("manual-case-select").value,reason=$("manual-reason").value.trim();

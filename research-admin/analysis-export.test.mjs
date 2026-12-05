@@ -138,7 +138,7 @@ const empty=buildAnalysisPackage({...capture,cases:[],data:{...zeroData,operatio
 assert.equal(empty.manifest.analysis_status,'schema_only_no_real_records');
 assert.equal(empty.tables.participants.length,0);
 assert.ok(empty.flags.some(f=>f.code==='no_records'));
-assert.match(exportPackageMarkup(empty,[],{storage:true}),/Schema-only package/);
+assert.match(exportPackageMarkup(empty,[],{storage:true}),/Template only/);
 
 // Independent mocked PostgREST paging: exact count, no silent truncation, no unauthorized or QA query.
 const specs=new Map(TABLES.map(s=>[s.table,s])),calls=[];

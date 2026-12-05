@@ -61,7 +61,7 @@ renderResearchWorkspace(state);await flush();
 assert.deepEqual(calls,['research_admin_preparation_dashboard']);
 assert.equal(pageNodes.filter(p=>!p.hidden).length,1);
 assert.match(node('rw-preparation-glance').innerHTML,/prospective positions/);
-assert.match(node('rw-integrity-glance').innerHTML,/load on demand/);
+assert.match(node('rw-integrity-glance').innerHTML,/Open Study Integrity to check protocol and data quality/);
 nav('participants');await flush();
 assert.equal(calls.length,1);
 assert.equal(node('rw-mobile-nav').value,'participants');

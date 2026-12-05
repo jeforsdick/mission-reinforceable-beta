@@ -7,11 +7,11 @@
   <title>Observer Account | Mission: Reinforceable</title>
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1">
   <link rel="stylesheet" href="/assets/site/site.css">
-  <link rel="stylesheet" href="/observer/observer.css?v=20261018-mobile-review-outcomes-1">
+  <link rel="stylesheet" href="/observer/observer.css?v=20261205-copy2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261205-batch5"></script>
-  <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-brand1">
-<link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-brand1"></head>
+  <script type="module" src="/observer/observer.js?v=20261205-copy2"></script>
+  <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-copy2">
+<link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
   <div class="site-shell">
     <header class="site-header">
@@ -30,7 +30,7 @@
       <section id="login-view" class="observer-card narrow-card" hidden>
         <p class="eyebrow">Observer Account</p>
         <h1>Sign in</h1>
-        <p>One account gives you access to observer training, your assigned schedule, and live data collection.</p>
+        <p>Sign in to view training and observation assignments.</p>
         <form id="login-form">
           <label>Email<input name="email" type="email" autocomplete="username" required></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
@@ -39,7 +39,7 @@
         </form>
         <details class="first-time-setup">
           <summary>First time here or forgot your password?</summary>
-          <p>Enter the email Jess connected to your observer account. We’ll send a secure link so you can create or reset your password.</p>
+          <p>Enter your registered observer email to receive a password setup link.</p>
           <form id="password-setup-request-form">
             <label>Email<input name="email" type="email" autocomplete="email" required></label>
             <button class="secondary-button" type="submit">Email Password Setup Link</button>
@@ -60,7 +60,7 @@
           <div>
             <p class="eyebrow">Observer Center</p>
             <h1 id="observer-name">Observer</h1>
-            <p>Your training, assigned schedule, and data-collection sessions live here.</p>
+            <p>Training and observation assignments.</p>
           </div>
           <button id="sign-out" class="secondary-button" type="button">Sign out</button>
         </div>
@@ -77,7 +77,7 @@
         <section id="my-schedule" class="observer-card">
           <div class="section-heading">
             <div><p class="eyebrow">My Schedule</p><h2>Assigned observation sessions</h2></div>
-            <p>These are live observation assignments from the researcher. Provisional sign-ups above do not grant data collection access.</p>
+            <p>Confirmed assignments only. Sign-up requests do not enable collection.</p>
           </div>
           <div id="assignment-list" class="assignment-list"></div>
         </section>
@@ -86,20 +86,20 @@
           <section class="observer-card hub-card">
             <p class="eyebrow">Training</p>
             <h2 id="training-status-label">Checking training…</h2>
-            <p id="training-status-help">Your training progress is linked to this account.</p>
+            <p id="training-status-help"></p>
             <a class="primary-button button-link open-training-link" href="https://www.missionreinforceable.com/observe/">Open Observer Training</a>
           </section>
 
           <section class="observer-card hub-card">
             <p class="eyebrow">Live Collection</p>
             <h2 id="readiness-status">Training pending</h2>
-            <p id="readiness-help">Live collection unlocks after training and calibration are complete.</p>
+            <p id="readiness-help">Training and calibration required.</p>
           </section>
         </div>
 
-        <section class="observer-card" aria-label="Practice observation"><div class="section-heading"><div><p class="eyebrow">Practice / calibration</p><h2>Start Observation</h2></div></div><p>Use Sam's fictional video-aligned BIP with the actual data collection form. No schedule needed. Practice submissions are saved only in a separate calibration area, never as dissertation observations.</p><button id="start-practice-observation" class="primary-button" type="button">Start Practice Observation</button></section>
+        <section class="observer-card" aria-label="Practice observation"><div class="section-heading"><div><p class="eyebrow">Practice / calibration</p><h2>Start Observation</h2></div></div><p>Practice using Sam's fictional BIP. Practice scores are saved separately from research data.</p><button id="start-practice-observation" class="primary-button" type="button">Start Practice Observation</button></section>
 
-        <section class="observer-card" aria-label="Manual observation fallback"><div class="section-heading"><div><p class="eyebrow">Backup collection</p><h2>Start without a scheduled session</h2></div></div><p>For scheduler problems only. Choose a case you are already assigned to observe. Your account, clearance, case, and study phase will be verified.</p><button id="manual-options-button" class="secondary-button" type="button">Find Authorized Cases</button><div id="manual-controls" hidden><label>Case<select id="manual-case-select"></select></label><label>Why are you starting without the scheduler?<textarea id="manual-reason" rows="2" maxlength="400" placeholder="Describe the scheduling issue (at least 10 characters)"></textarea></label><button id="manual-start-button" class="primary-button" type="button">Continue to Observation Setup</button></div><p id="manual-message" class="message" role="status"></p></section>
+        <section class="observer-card" aria-label="Manual observation fallback"><div class="section-heading"><div><p class="eyebrow">Backup collection</p><h2>Start without a scheduled session</h2></div></div><p>Use only for scheduler problems and assigned cases. Clearance and phase are verified.</p><button id="manual-options-button" class="secondary-button" type="button">Find Authorized Cases</button><div id="manual-controls" hidden><label>Case<select id="manual-case-select"></select></label><label>Why are you starting without the scheduler?<textarea id="manual-reason" rows="2" maxlength="400" placeholder="Describe the scheduling issue (at least 10 characters)"></textarea></label><button id="manual-start-button" class="primary-button" type="button">Continue to Observation Setup</button></div><p id="manual-message" class="message" role="status"></p></section>
       </section>
 
       <section id="session-view" hidden>
@@ -181,9 +181,9 @@
         <section id="review-view" class="observer-card" hidden>
           <p class="eyebrow">Review</p>
           <h2>Resolve anything still blank</h2>
-          <p>Review the timestamped opportunities below. Components with no recorded opportunity are summarized as <strong>No Opportunity</strong>.</p>
+          <p>Review recorded opportunities. Items without opportunities are marked <strong>No Opportunity</strong>.</p>
           <div id="review-fidelity-list" class="review-fidelity-list"></div>
-          <label>Observation note — optional<textarea id="observation-note" maxlength="1000" rows="3"></textarea></label>
+          <label>Observation note (optional)<textarea id="observation-note" maxlength="1000" rows="3"></textarea></label>
           <div class="review-summary">
             <div><span>Teacher fidelity</span><strong id="review-fidelity-percent">—</strong></div>
             <div><span>Student target behavior</span><strong id="review-behavior-percent">—</strong></div>

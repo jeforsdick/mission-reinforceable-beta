@@ -272,7 +272,7 @@ function render() {
     '<section class="panel schedule-panel">' +
     '<div class="section-heading schedule-heading">' +
       '<div><p class="eyebrow">Official assignments</p><h2>Weekly observation schedule</h2>' +
-      '<p>Use the semester plan for reservations. This view manages official live observation slots and exceptions; the recorded phase and actual observation determine research status. Working baseline planning pattern, when feasible: Position 1 daily baseline; later tiers 3 → intermittent probes → 3. Review actual concurrent probe timing before changing phases.</p></div>' +
+      '<p>Manage confirmed assignments and exceptions here. Use the semester calendar for reservations. Baseline: Tier 1 daily; later tiers 3 initial → intermittent → 3 final probes. Review actual probe timing before changing phases.</p></div>' +
       '<div class="week-switcher"><button class="quiet" id="prev-week">←</button><strong>' +
       labelDay(days[0]) + '–' + labelDay(days[4]) +
       '</strong><button class="quiet" id="next-week">→</button></div>' +

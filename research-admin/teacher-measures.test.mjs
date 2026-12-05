@@ -70,7 +70,7 @@ assert.doesNotMatch(csvText(exp.items),/R_fictional|fictional-1/);
 assert.equal(numericExports({cases:[{...c,archived:true}],responses:[prior]},false).items.length,1);
 assert.match(csvText([['=1+1']]),/"'=1\+1"/);
 const html=measuresMarkup(pair);
-assert.match(html,/Teacher measures reconciliation/);
+assert.match(html,/Teacher responses/);
 assert.match(html,/Reconcile source response/);
 assert.match(html,/TSES descriptive pre\/post change/);
 assert.match(html,/Export current item responses/);
