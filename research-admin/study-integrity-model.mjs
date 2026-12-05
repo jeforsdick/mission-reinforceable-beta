@@ -1,26 +1,18 @@
-import {reconciliationRows,scoreResponse} from './teacher-measures-model.mjs?v=20261204-measures-1';
+import {auditObservationEvidence} from './measurement-audit.mjs?v=20261205-batch2';
+import {reconciliationRows,scoreResponse} from './teacher-measures-model.mjs?v=20261205-batch2';
 // Read-only protocol monitor. No launch decisions or writes; use actual phase history, not provisional dates.
 import {WORKING_PROTOCOL as P,researchCases,finalizedRows,validPercent,dateKey,addDays} from './research-workspace-model.mjs';
 import {isStudyDay,weekStart,COMPONENTS} from './procedural-fidelity.mjs';
 import {CHECKLIST,MEASURES,baselineReadiness,currentByKey} from './operations-model.mjs';
+import {validStudyDate,canonicalPhases,phaseOnDate,recordedPhasePeriod,eligibleStudyDates,periodObservationRows,interventionTiming,phaseHistoryIssues,phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
 
-export const MONITOR_VERSION='2026-12-04-integrity-1';
+export const MONITOR_VERSION='2026-12-05-integrity-2';
 const phaseKeys=['baseline','intervention','maintenance'];
-const dateOk=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&Number.isFinite(Date.parse(d+'T12:00:00Z'));
-const byDate=(a,b)=>String(a.effective_date||'').localeCompare(String(b.effective_date||''))||String(a.recorded_at||'').localeCompare(String(b.recorded_at||''))||String(a.id||'').localeCompare(String(b.id||''));
-export function resolvedPhases(c){return [...new Map([...(c.phase_history||[])].filter(x=>dateOk(x.effective_date)).sort(byDate).map(x=>[x.effective_date,x])).values()];}
-export function actualPhase(c,d){return resolvedPhases(c).filter(x=>x.effective_date<=d).at(-1)?.phase||'prebaseline';}
-export function phasePeriod(c,phase,today=dateKey()){
- const h=resolvedPhases(c),start=h.find(x=>x.phase===phase&&x.effective_date<=today);
- if(!start)return null;
- const next=h.find(x=>x.effective_date>start.effective_date&&x.phase!==phase&&x.effective_date<=today);
- return {start:start.effective_date,end:next?addDays(next.effective_date,-1):addDays(today,-1),closed:!!next,nextDate:next?.effective_date||null};
-}
-export function schoolDays(start,end){
- if(!dateOk(start)||!dateOk(end)||start>end)return [];
- const days=[];for(let d=start,i=0;d<=end&&i<3660;d=addDays(d,1),i++)if(isStudyDay(d))days.push(d);
- return days;
-}
+const dateOk=validStudyDate;
+export const resolvedPhases=canonicalPhases;
+export const actualPhase=phaseOnDate;
+export const phasePeriod=recordedPhasePeriod;
+export const schoolDays=eligibleStudyDates;
 function completeStatus(row,key){return row?.status==='complete'||(key==='student_assent'&&row?.status==='not_applicable');}
 function lastBefore(rows,date,key,dateField){
  const valid=rows.filter(r=>r[key]&&dateOk(r[dateField])&&r[dateField]<=date)
@@ -28,7 +20,7 @@ function lastBefore(rows,date,key,dateField){
  return currentByKey(valid,key);
 }
 const issuesFor=(items,c)=>items.filter(i=>i.caseId===c.id);
-const phaseRows=(c,p,today)=>finalizedRows(c).filter(r=>r.phase===p&&r.observation_date<=today);
+const phaseRows=(c,p,today)=>finalizedRows(c).filter(r=>r.phase===p&&dateOk(r.observation_date)&&r.observation_date<=today&&actualPhase(c,r.observation_date)===p);
 const validObservation=(r)=>validPercent(r.teacher_fidelity_percent)&&validPercent(r.student_target_behavior_percent);
 const daysOf=rows=>[...new Set(rows.map(r=>r.observation_date).filter(dateOk))].sort();
 const check=(items,c,id,level,title,detail,stage='overview',category='Protocol')=>items.push({key:(c?.id||'study')+':'+id,caseId:c?.id||null,level,title,detail,stage,category});
@@ -83,6 +75,12 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
  const entered=cases.filter(c=>phasePeriod(c,'baseline',today));
  const launched=cases.map(c=>({c,p:phasePeriod(c,'intervention',today)})).filter(x=>x.p);
  const firstLaunch=launched.map(x=>x.p.start).sort()[0];
+ const tiers=new Map();
+ for(const c of cases){const tier=Number(c.protocol?.stagger_position);if(tier>=1&&tier<=5)tiers.set(tier,(tiers.get(tier)||0)+1);}
+ const duplicateTiers=[...tiers].filter(([,n])=>n>1).map(([tier])=>tier);
+ if(duplicateTiers.length)check(items,null,'duplicate-staggers','review','Reconcile duplicated stagger assignments','More than one current real record has position '+duplicateTiers.join(', ')+'. Tier-level reliability totals cannot be safely attributed until the assignments are reconciled.','overview','Design');
+ const outOfOrder=launched.some(a=>launched.some(b=>a.c.id!==b.c.id&&Number(a.c.protocol?.stagger_position)>Number(b.c.protocol?.stagger_position)&&a.p.start<=b.p.start));
+ if(outOfOrder)check(items,null,'stagger-order','review','Review intervention introduction order','Actual intervention start dates do not show the planned sequential stagger order. Review documented exceptions, dates and temporal ordering; never adjust records to match the plan.','overview','Design');
  const common=entered.length?daysOf(phaseRows(entered[0],'baseline',today)).filter(d=>(!firstLaunch||d<firstLaunch)&&entered.every(c=>phaseRows(c,'baseline',today).some(r=>r.observation_date===d))):[];
  if(entered.length>=2&&firstLaunch&&common.length<P.initialProbes)check(items,null,'initial-overlap','review','Initial concurrent probe overlap',common.length+' shared baseline dates before first intervention; working target is three. Check participation timing and the actual measurement occasions.','observations','Design');
  if(launched.length&&entered.length<2)check(items,null,'concurrency','review','Concurrent enrollment evidence','Fewer than two records have a baseline start. Verify actual enrollment and design before interpreting concurrency.','overview','Design');
@@ -96,6 +94,9 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   const rows=finalizedRows(c).filter(r=>r.observation_date<=today),phase=actualPhase(c,today);
   const bp=phasePeriod(c,'baseline',today),ip=phasePeriod(c,'intervention',today),mp=phasePeriod(c,'maintenance',today),min=Number(c.protocol?.planned_baseline_observations)||null;
   const pre=baselineReadiness(c),coverage=[],delivery=deliveryReview(c,evidence,today);
+  let measurementAudit=null;
+  const historyIssues=phaseHistoryIssues(c,today);
+  if(historyIssues.length)check(items,c,'phase-history','review','Verify recorded phase history',historyIssues.join('; ')+'. Review original events and document any correction or deviation. No phase was changed.','history','Design');
   const tier=Number(c.protocol?.stagger_position)||null;
   if(!tier||!min)check(items,c,'assignment','action','Assign baseline position','Record the randomized stagger position and assigned baseline minimum.','setup','Enrollment');
   else if(P.baselineMinimums[tier-1]!==min)check(items,c,'assignment-mismatch','review','Baseline assignment mismatch','Assigned minimum differs from the working stagger plan. Verify the recorded assignment.','setup','Design');
@@ -105,6 +106,10 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    const checkAt=lastBefore(c.checklist_history||c.checklist||[],bp.start,'item_key','status_date');
    const missing=CHECKLIST.slice(0,10).filter(([key])=>!completeStatus(checkAt[key],key)).map(([,label])=>label);
    const preTses=(c.measures||[]).some(m=>m.measure_key==='tses_pre'&&m.status==='complete'&&dateOk(m.completed_on)&&m.completed_on<=bp.start);
+   const sameDay=[...CHECKLIST.slice(0,3).filter(([key])=>completeStatus(checkAt[key],key)&&checkAt[key].status_date===bp.start).map(([,label])=>label),...((c.measures||[]).some(m=>m.measure_key==='tses_pre'&&m.status==='complete'&&m.completed_on===bp.start)?['TSES Pre']:[])];
+   if(sameDay.length)check(items,c,'prep-same-day','review','Verify same-day prerequisite ordering',sameDay.join('; ')+'. Dates alone cannot establish that these were completed before the first research observation.','setup','Enrollment');
+   const late=CHECKLIST.slice(0,10).filter(([key])=>completeStatus(checkAt[key],key)&&checkAt[key].recorded_at&&dateKey(new Date(checkAt[key].recorded_at))>bp.start);
+   if(late.length)check(items,c,'prep-late-documentation','review','Prerequisites documented after baseline date',late.length+' checklist record(s) have later recording timestamps. Verify original documentation rather than treating a backdated entry as contemporaneous evidence.','history','Enrollment');
    if(missing.length||!preTses)check(items,c,'prep-at-start','review','Verify prerequisites at baseline onset',[...missing,...(!preTses?['TSES Pre completion date']:[])].join('; ')+'. These are historical documentation checks, not permission to change records retroactively.','setup','Enrollment');
   }else if(phase!=='withdrawn')check(items,c,'missing-baseline-start','review','Baseline start not documented','Recorded phase history lacks a baseline onset.','history','Design');
   if(firstLaunch&&bp&&bp.start>firstLaunch)check(items,c,'late-enrollment','review','Late baseline enrollment','Baseline began after the first intervention introduction. Review how this tier contributes to the concurrent design.','history','Design');
@@ -128,7 +133,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   for(const p of phaseKeys){
    const n=phaseRows(c,p,today).length;
    const formal=data(evidence,'formal')?.find(x=>Number(x.tier)===tier&&x.phase===p);
-   const consistent=!!formal&&Number(formal.finalized)===n&&Number(formal.formal_ioa)>=0&&Number(formal.formal_ioa)<=n;
+   const consistent=!!formal&&!duplicateTiers.includes(tier)&&formal.finalized!=null&&formal.formal_ioa!=null&&Number.isInteger(Number(formal.finalized))&&Number.isInteger(Number(formal.formal_ioa))&&Number(formal.finalized)===n&&Number(formal.formal_ioa)>=0&&Number(formal.formal_ioa)<=n;
    const verified=consistent?Number(formal.formal_ioa):null;
    const summaryOnly=consistent?Number(formal.summary_only||0):null;
    const gap=verified===null?null:Math.max(0,Math.ceil(n*P.classroomIoaGoal)-verified);
@@ -147,6 +152,15 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    const submitted=records.filter(r=>r.status==='submitted');
    const malformed=submitted.filter(r=>Number(r.interval_count)!==P.studentIntervals||Number(r.interval_seconds)!==P.studentIntervalSeconds||Number(r.elapsed_seconds)!==P.observationMinutes*60||!Array.isArray(r.interval_scores)||r.interval_scores.length!==P.studentIntervals);
    const rawMismatch=submitted.filter(r=>actualPhase(c,r.observation_date)!==r.phase);
+   measurementAudit=auditObservationEvidence(rows,slots,records,data(evidence,'comparisons'));
+   const a=measurementAudit;
+   if(a.multiplePrimary||a.invalidRaw||a.rawScoreMismatch||a.summaryMismatch||a.revisionReview||a.clockReview)check(items,c,'raw-recalculation','review','Recalculate classroom outcomes from original records',
+    a.invalidRaw+' invalid raw payload(s); '+a.rawScoreMismatch+' raw score discrepancies; '+a.summaryMismatch+' original summary discrepancies; '+a.revisionReview+' revised summaries differing from original raw scores; '+a.multiplePrimary+' ambiguous links; '+a.clockReview+' collection clock discrepancies. Review source and correction history; do not overwrite automatically.','observations','Measurement');
+   if(a.partialIntervals)check(items,c,'unobserved-intervals','review','Review partial student-behavior observation denominators',
+    a.partialIntervals+' primary record(s) include '+a.notObservedIntervals+' not-observed intervals. Existing scoring excludes these from the denominator; verify and document this convention and whether the session remains interpretable. Never score not observed as behavior absent.','observations','Measurement');
+   if(a.comparisonEvidenceAvailable&&(a.formalScoreMismatch||a.formalSummaryMismatch||a.formalIdentityMismatch||a.formalTimingReview||a.formalExcludedIntervals||a.formalMutualNoOpportunity||a.missingFormalComparison))check(items,c,'formal-recalculation','review','Review independently recalculated classroom IOA',
+    a.formalRecomputed+'/'+a.formalRecorded+' linked recorded comparisons match original scores; '+a.formalIdentityMismatch+' identity/snapshot problems, '+a.formalScoreMismatch+' arithmetic discrepancies, '+a.formalSummaryMismatch+' summary discrepancies, '+a.formalTimingReview+' start/duration alignment reviews, '+a.formalExcludedIntervals+' excluded intervals and '+a.formalMutualNoOpportunity+' mutually no-opportunity items. Recorded formal designation is not proof of synchronization or methodological adequacy.','observations','Reliability');
+   if(rows.length&&!a.comparisonEvidenceAvailable)check(items,c,'comparison-load','review','Original comparison evidence unavailable','Recorded formal counts alone cannot independently verify the underlying comparison arithmetic.','observations','Reliability');
    if(missing.length)check(items,c,'raw-link','review','Finalized summaries without linked raw primary record',missing.length+' record(s). Administrative fallback may be legitimate; document and reconcile before final export.','observations','Measurement');
    if(malformed.length||rawMismatch.length)check(items,c,'raw-quality','review','Raw observation review',malformed.length+' submitted record(s) with duration/interval-count discrepancies; '+rawMismatch.length+' with phase discrepancy.','observations','Measurement');
   }else if(rows.length)check(items,c,'raw-load','review','Raw-record audit unavailable','Raw session or slot evidence failed to load; do not interpret as complete.','observations','Measurement');
@@ -165,9 +179,8 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    if(incomplete.length)check(items,c,'measure-score-gaps','track','Partial subscale scores retained',incomplete.length+' response(s) have unanswered items. A skipped item is permitted, not a protocol violation; the proposed complete-item convention leaves affected factor means blank.','teacher-reconciliation','Teacher measures');
   }
   if(ip){
-   const days=schoolDays(ip.start,ip.end).length,ir=phaseRows(c,'intervention',today),recent=ir.slice(-3);
-   const threshold=recent.length===3&&recent.every(r=>validPercent(r.teacher_fidelity_percent)&&Number(r.teacher_fidelity_percent)>=P.masteryPercent);
-   if(days>=P.instructionalDays||ip.closed)check(items,c,'intervention-decision',days<P.instructionalDays||!threshold?'review':'track','Intervention duration and fidelity review',days+' scheduled instructional days elapsed (calendar estimate); '+ir.length+' finalized observations; '+(threshold?'last three meet ≥90%':'three-observation ≥90% target not documented')+'. Verify actual eligibility, trend, and committee decision for any extension.','intervention','Design');
+   const timing=interventionTiming(c,finalizedRows(c),today),days=timing.days,ir=periodObservationRows(finalizedRows(c),c,'intervention',today),threshold=timing.mastery;
+   if(days>=P.instructionalDays||ip.closed)check(items,c,'intervention-decision',days<P.instructionalDays||!threshold?'review':'track','Intervention duration and fidelity review',days+' scheduled instructional days elapsed (calendar estimate); '+ir.length+' finalized observations; '+(threshold?'last three meet ≥90%':'three-observation ≥90% target not documented')+'. The three-point count does not establish stability or absence of downward trend. Verify actual eligibility, exposure and the committee decision for any extension.','intervention','Design');
    const fullWeeks=[...new Set(schoolDays(ip.start,ip.end).map(weekStart))].filter(w=>schoolDays(w,addDays(w,4)).every(d=>d>=ip.start&&d<=ip.end));
    const low=fullWeeks.filter(w=>ir.filter(r=>weekStart(r.observation_date)===w).length<P.interventionObservationsPerWeek);
    if(low.length)check(items,c,'intervention-frequency','track','Intervention observation frequency',low.length+' completed school week(s) below approximately three finalized observations. Review instructional disruptions; this is a planning target.','observations','Design');
@@ -181,17 +194,17 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    if(delivery&&delivery.days>0&&!delivery.adherence)check(items,c,'adherence-load','review','Mission adherence evidence unavailable','Expected and completed mission-day counts could not be loaded.','intervention','Exposure');
   }
   const gameOn=c.case_active===true||c.participant_active===true,reminders=c.prepared_content?.reminders_enabled===true;
-  if(['baseline','maintenance','complete','withdrawn'].includes(phase)&&(gameOn||reminders))check(items,c,'condition-access','review','Check intervention condition separation','Game or reminders appear enabled outside intervention. Verify teacher access and actual delivery history.','intervention','Delivery fidelity');
+  if(['prebaseline','baseline','maintenance','complete','withdrawn'].includes(phase)&&(gameOn||reminders))check(items,c,'condition-access','review','Check intervention condition separation','Game or reminders appear enabled outside intervention. Verify teacher access and actual delivery history.','intervention','Delivery fidelity');
   if(phase==='intervention'&&(!c.case_active||!c.participant_active||!reminders))check(items,c,'condition-delivery','action','Check intervention access','Recorded game or reminder settings are not all active during intervention.','intervention','Delivery fidelity');
   if(mp){
-   const maint=phaseRows(c,'maintenance',today),weeksDue=P.maintenanceWeeks.filter(w=>addDays(mp.start,w*7)<today).length;
+   const maint=periodObservationRows(finalizedRows(c),c,'maintenance',today),weeksDue=P.maintenanceWeeks.filter(w=>addDays(mp.start,w*7)<today).length;
    if(maint.length<weeksDue||phase==='complete'&&maint.length<3)check(items,c,'maintenance','review','Maintenance probe plan',maint.length+' of 3 planned probes; '+weeksDue+' target weeks elapsed since recorded maintenance start. Check actual withdrawal date and make-up windows.','maintenance','Design');
   }
   const events=(c.study_events||[]).filter(x=>!x.resolved_at);
   if(events.length)check(items,c,'context','review','Unresolved contextual events',events.length+' event(s), including '+events.filter(x=>x.affects_phase_interpretation).length+' flagged for phase interpretation.','history','Context');
   const tasks=(c.tasks||[]).filter(t=>t.status==='pending'&&t.due_date&&t.due_date<today);
   if(tasks.length)check(items,c,'tasks','action','Overdue research tasks',tasks.length+' participant task(s) past recorded due date.','history','Context');
-  caseReports.push({c,phase,pre,coverage,delivery,missingMeasures,coaching:(c.coaching_contacts||[]).length,events:events.length,observations:rows.length});
+  caseReports.push({c,phase,pre,coverage,delivery,measurementAudit,missingMeasures,coaching:(c.coaching_contacts||[]).length,events:events.length,observations:rows.length});
  }
  const sourceIssues=Object.entries(evidence).filter(([key,x])=>x?.ok===false).map(([key])=>key);
  if(sourceIssues.length)check(items,null,'sources','review','Evidence sources unavailable','Could not load: '+sourceIssues.join(', ')+'. Counts from those sources are unknown, not zero.','overview','Data readiness');

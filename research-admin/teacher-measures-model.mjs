@@ -1,3 +1,4 @@
+import {phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
 // Teacher measures: source-instrument keys, conservative descriptive scoring and reviewed CSV preparation.
 // TSES: Tschannen-Moran & Woolfolk Hoy short form. URP-IR: Chafouleas, Briesch, Neugebauer & Riley-Tillman (2011).
 // See investigator's June 18, 2026 instruments and scoring plan. No item text or personally identifying responses.
@@ -70,14 +71,12 @@ export function dateOnly(v){
  if(!m)return null;const d=new Date(m[1]+'T12:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===m[1]?m[1]:null;
 }
 export function actualDates(c){
- const p=[...(c?.phase_history||[])].sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date))||String(a.recorded_at||'').localeCompare(String(b.recorded_at||''))||String(a.id||'').localeCompare(String(b.id||'')));
- const h=[...new Map(p.map(x=>[x.effective_date,x])).values()];
- const baseline=h.find(x=>x.phase==='baseline')?.effective_date||null,iv=h.find(x=>x.phase==='intervention')?.effective_date||null;
- const end=iv?h.find(x=>x.effective_date>iv&&x.phase!=='intervention')?.effective_date||null:null;
- return {baseline,iv,end};
+ const h=phaseEpisodes(c),baseline=h.find(x=>x.phase==='baseline')?.start||null,iv=h.find(x=>x.phase==='intervention');
+ return {baseline,iv:iv?.start||null,end:iv?.nextDate||null};
 }
 export function timingWarnings(row,c){
  const d=actualDates(c),warnings=[];
+ if(phaseEpisodes(c).filter(x=>x.phase==='intervention').length>1)warnings.push('Multiple intervention periods: review the documented measure occasion before scoring change');
  if(row.measure==='tses_pre'){
   if(!d.baseline)warnings.push('Baseline onset not yet documented');
   else if(row.response_date>=d.baseline)warnings.push(row.response_date===d.baseline?'Same-day TSES Pre: verify administration preceded baseline':'TSES Pre date is after baseline onset');

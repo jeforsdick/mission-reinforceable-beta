@@ -32,6 +32,10 @@ supabase db reset --local
 echo "Checking the replayed schema for database errors..."
 supabase db lint --local --level error
 
+echo "Testing mission adherence in the disposable local database..."
+# The fixed container name is derived from supabase/config.toml's local-only project_id.
+docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/mission-adherence-local-test.sql
+
 echo "Running repository migration-order and architecture checks..."
 node --test scripts/supabase-migration-order.test.mjs
 

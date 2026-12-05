@@ -1,5 +1,5 @@
 // Authenticated Research Admin only. Parse CSV locally; transmit only validated coded numeric fields.
-import {INSTRUMENTS,SCORING_VERSION,scoreResponse,fieldsFor,parseCsv,suggestedMapping,previewImport,validateMapping,reconciliationRows,changeScores,numericExports,csvText} from './teacher-measures-model.mjs?v=20261204-measures-1';
+import {INSTRUMENTS,SCORING_VERSION,scoreResponse,fieldsFor,parseCsv,suggestedMapping,previewImport,validateMapping,reconciliationRows,changeScores,numericExports,csvText} from './teacher-measures-model.mjs?v=20261205-batch2';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const option=(v,l,selected=false)=>'<option value="'+e(v)+'"'+(selected?' selected':'')+'>'+e(l)+'</option>';
 const fmt=v=>v===null||v===undefined?'—':Number(v).toFixed(2);

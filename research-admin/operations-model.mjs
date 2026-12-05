@@ -1,3 +1,4 @@
+import {interventionTiming} from './research-timing.mjs?v=20261205-batch2';
 import { correctionEvent, observationAttention } from './observations-model.mjs';
 export const CHECKLIST = [
   ['teacher_consent','Teacher consent'],['parent_permission','Parent/guardian permission'],['student_assent','Student assent'],
@@ -68,7 +69,7 @@ export function interventionElapsed(item,now=new Date()){
   const current=denverToday(now),startMs=Date.parse(`${effective}T00:00:00Z`),currentMs=Date.parse(`${current}T00:00:00Z`);
   if(!Number.isFinite(startMs)||!Number.isFinite(currentMs)||currentMs<startMs)return null;
   const days=Math.floor((currentMs-startMs)/86400000);
-  return {effectiveDate:effective,days,weeks:days/7,minimumMet:days>=28};
+  return {effectiveDate:effective,days,weeks:days/7,minimumMet:days>=28}; // Legacy descriptive calendar duration; not the December working review rule.
 }
 export function gameReadiness(item){
   const p=item.prepared_content||{},missing=[];
@@ -131,15 +132,15 @@ export function nextAction(item,now=new Date()){
     return 'Multiple-probe baseline requirements are met. Review level, trend, variability, and the final series before starting Intervention.';
   }
   if(phase==='intervention'){
-    const elapsed=interventionElapsed(item,now);
-    if(stats.consecutive90<3) return 'Intervention is active. Keep collecting observations and weekly measures.';
-    if(!elapsed?.minimumMet) return elapsed?'Fidelity criterion is met. Continue intervention until the 4-week minimum, then review the data for a phase decision.':'Fidelity criterion is met. Confirm intervention timing before reviewing the data for a phase decision.';
-    return 'Objective intervention criteria are met. Review trend and make the researcher phase decision.';
+    const timing=interventionTiming(item,stats.rows,denverToday(now));
+    if(!timing)return 'Confirm intervention timing before reviewing the data for a phase decision.';
+    if(!timing.reviewDue)return 'Intervention is active. Continue classroom observations and weekly measures; '+timing.days+' of 20 scheduled instructional dates elapsed (working estimate).';
+    return timing.mastery?'The working 20-day and three-point ≥90% targets are documented. Review stability, trend and protocol before a researcher phase decision.':'Review the working 20-day target, fidelity pattern and committee guidance for any extension. Do not advance automatically.';
   }
   if(phase==='maintenance'){
     if(stats.maintenance===0) return 'Record the first maintenance observation.';
     if(stats.maintenance===1) return 'Maintenance observation 2 is next.';
-    if(stats.maintenance===2) return 'Maintenance target range met. Decide whether one more probe is needed.';
+    if(stats.maintenance===2) return 'Two maintenance probes recorded. Review the third planned probe and documented withdrawal interval.';
     return 'Maintenance target range met. Record a deliberate phase change when maintenance is complete.';
   }
   if(phase==='complete'&&['tses_post','urp_ir','teacher_interview'].some(key=>measures[key]?.status!=='complete')) return 'Complete the post-intervention measures.';

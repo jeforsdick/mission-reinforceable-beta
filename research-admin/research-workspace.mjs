@@ -1,9 +1,9 @@
 import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-batch1';
-import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-batch1';
+import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-batch2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261204-integrity-2';
-import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-batch1';
+import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-batch2';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs?v=20261205-batch1';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs?v=20261205-batch2';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
 
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

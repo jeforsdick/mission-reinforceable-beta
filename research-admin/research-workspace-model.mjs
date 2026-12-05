@@ -1,5 +1,6 @@
 // Research-first read model. No phase transitions, reminders, or mutations here.
 import { isStudyDay } from './procedural-fidelity.mjs';
+import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming} from './research-timing.mjs?v=20261205-batch2';
 export const PAGES = Object.freeze([
  {id:'overview',label:'Overview',group:'Research',icon:'dashboard',description:'Today, next actions, and study progress.'},
  {id:'participants',label:'Participants',group:'Research',icon:'users',description:'Enrollment, preparation, and individual research records.'},
@@ -35,7 +36,7 @@ export function createPageActivation(){
 export const WORKING_PROTOCOL=Object.freeze({
  version:'2026-12-04-working',design:'Concurrent multiple-probe across dyads',
  baselineMinimums:[6,8,10,12,14],initialProbes:3,intermittent:'At least weekly and at intervention introduction in another tier',finalProbes:3,
- instructionalDays:20,interventionObservationsPerWeek:3,masteryPercent:90,masteryConsecutive:3,
+ ...TIMING_TARGETS,interventionObservationsPerWeek:3,
  maintenanceWeeks:[1,2,3],maintenanceBackupWeeks:[4,5],
  observationMinutes:30,studentIntervalSeconds:15,studentIntervals:120,
  classroomIoaMinimum:.20,classroomIoaGoal:.50,trainingAgreement:.85,proceduralIoaMinimum:.20
@@ -71,31 +72,11 @@ export function participantLabel(c,state){
  const code=c.study_id||c.case_code||'Unassigned';
  return initials?initials+' · '+code:code;
 }
-export function dateKey(now=new Date()){
- const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Denver',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
- const v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
- return v.year+'-'+v.month+'-'+v.day;
-}
-export function addDays(key,n){const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
-export function countInstructionalDays(start,end,eligible=isStudyDay){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(start||'')||!/^\d{4}-\d{2}-\d{2}$/.test(end||'')||start>end)return 0;
- const lo=new Date(start+'T12:00:00Z'),hi=new Date(end+'T12:00:00Z');
- if(!Number.isFinite(+lo)||!Number.isFinite(+hi)||(+hi-+lo)/86400000>3660)return 0;
- let n=0;for(let d=start;d<=end;d=addDays(d,1)){if(eligible(d))n++;}
- return n;
-}
+export const dateKey=localStudyDate;
+export const addDays=shiftDate;
+export function countInstructionalDays(start,end,eligible=isStudyDay){return eligibleStudyDates(start,end,eligible).length;}
 export function interventionEstimate(c,today=dateKey()){
- const history=[...(c.phase_history||[])].filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.effective_date||'')).sort((a,b)=>a.effective_date.localeCompare(b.effective_date)||String(a.recorded_at||'').localeCompare(String(b.recorded_at||'')));
- const start=[...history].reverse().find(x=>x.phase==='intervention');
- if(!start)return null;
- const later=history.find(x=>x.effective_date>=start.effective_date&&['maintenance','complete','withdrawn'].includes(x.phase));
- // Count completed instructional dates, not mission completion or calendar days. Exclude today.
- const end=later&&later.effective_date<=today?addDays(later.effective_date,-1):addDays(today,-1);
- const rows=finalizedRows(c).filter(r=>r.phase==='intervention');
- const lastThree=rows.slice(-3);
- const mastery=lastThree.length===3&&lastThree.every(r=>validPercent(r.teacher_fidelity_percent)&&Number(r.teacher_fidelity_percent)>=WORKING_PROTOCOL.masteryPercent);
- const days=countInstructionalDays(start.effective_date,end);
- return {start:start.effective_date,end,days,observations:rows.length,mastery,reviewDue:days>=WORKING_PROTOCOL.instructionalDays&&c.current_phase==='intervention'};
+ return interventionTiming(c,finalizedRows(c),today);
 }
 export function pendingTasks(state,today=dateKey()){
  const all=[...(state?.operations?.study_wide_tasks||[]).map(t=>({...t,owner:'Study'})),...researchCases(state).flatMap(c=>(c.tasks||[]).map(t=>({...t,owner:participantLabel(c,state),caseId:c.id})))];

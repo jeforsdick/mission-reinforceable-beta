@@ -95,3 +95,10 @@ assert.ok(teacherReport.items.some(i=>i.key==='002:teacher-code-link'));
 assert.ok(!teacherReport.items.some(i=>i.key==='study:external-measures'));
 assert.match(integrityMarkup(teacherReport,state),/Reconcile measures/);
 console.log('Teacher-response evidence reconciliation checks passed.');
+
+const duplicatedTier={...other,protocol:{...other.protocol,stagger_position:1}};
+const duplicatedReport=buildIntegrity({...state,operations:{cases:[c,duplicatedTier]}},evidence,'2027-02-12');
+assert.ok(duplicatedReport.items.some(i=>i.key==='study:duplicate-staggers'));
+assert.equal(duplicatedReport.caseReports[0].coverage[0].verified,null);
+const earlyLaterTier={...other,phase_history:[baseline,{phase:'intervention',effective_date:'2027-01-13'}],current_phase:'intervention'};
+assert.ok(buildIntegrity({...state,operations:{cases:[c,earlyLaterTier]}},evidence,'2027-02-12').items.some(i=>i.key==='study:stagger-order'));
