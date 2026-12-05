@@ -48,7 +48,7 @@ const data={
 };
 function installFixture({mode,data}){
  const fixture=structuredClone(data);window.__mrFixtureCalls=[];
- let signedIn=mode!=='signedout',callbacks=[],prepEvents=[];
+ let signedIn=mode!=='signedout',callbacks=[],prepEvents=[],studyTasks=[],nextTask=1;
  if(mode==='volunteer'||mode==='denied'){
   fixture.tables.profiles[0].role='observer';
   fixture.tables.research_observers[0].observer_type='trained_observer';
@@ -90,14 +90,20 @@ function installFixture({mode,data}){
     case 'is_research_admin':return ok(mode==='admin'||mode==='researcher');
     case 'research_admin_intakes':return ok([]);
     case 'research_admin_ensure_weekly_qualtrics_study_task':return ok(true);
-    case 'research_admin_operations_dashboard':return ok({cases:fixture.cases,study_wide_tasks:[]});
+    case 'research_admin_operations_dashboard':return ok({cases:fixture.cases,study_wide_tasks:studyTasks});
     case 'research_admin_observation_dashboard':return ok({observations:fixture.observations,setups:[],observers:fixture.tables.research_observers,by_dyad:[],coverage:[],training_events:[]});
     case 'research_admin_test_case_ids':return ok([]);
     case 'research_admin_preparation_dashboard':return ok({today:'2027-01-05',plan_targets:[1,2,3,4,5].map(tier=>({scope_key:'plan:'+tier+':fixture',tier,teacher_initials:['AA','BB','CC','DD','EE'][tier-1],school:'Fictional Academy',first_baseline:'2027-01-05',baseline_slots:4+2*tier,confirmed_baseline:0,held_slots:tier===5?20:0,total_slots:20})),real_cases:[{case_id:fixture.caseId,study_id:fixture.cases[0].study_id,tier:1,teacher_initials:'AA',current_phase:'baseline'}],events:prepEvents});
-    case 'research_admin_record_preparation_event':
-     if(mode!=='admin'||args.target_scope!=='plan'||args.target_scope_key!=='plan:2:fixture'||args.target_task_key!=='family_permission_followup'||args.target_status!=='complete'||args.expected_previous_id!==null)return bad('Unexpected fixture preparation mutation');
-     prepEvents.push({id:'fixture-followup-1',scope:args.target_scope,scope_key:args.target_scope_key,task_key:args.target_task_key,status:args.target_status,due_date:args.target_due_date,event_date:args.target_event_date,note:args.target_note,recorded_at:'2027-01-05T16:00:00Z'});
-     return ok('fixture-followup-1');
+    case 'research_admin_create_task':{
+     if(mode!=='admin'||args.target_case_id!==null||args.target_required!==false||args.target_due_date!==null||args.target_category!=='research_admin'||!/^MR_DYAD_CHECKLIST_V1\|plan:[1-5]:fixture\|[a-z_]+$/.test(args.target_note))return bad('Unexpected checklist creation');
+     const row={id:'fixture-check-'+nextTask++,case_id:null,title:args.target_title,category:args.target_category,required:false,due_date:null,note:args.target_note,status:'pending',created_at:'2027-01-05T16:00:00Z'};
+     studyTasks.push(row);return ok(row);
+    }
+    case 'research_admin_set_task_status':{
+     const row=studyTasks.find(t=>t.id===args.target_task_id);
+     if(mode!=='admin'||!row||!['complete','pending'].includes(args.target_status))return bad('Unexpected checklist update');
+     row.status=args.target_status;return ok(row);
+    }
     case 'research_admin_observer_training_dashboard':return ok([]);
     case 'research_admin_spring_ioa_progress':return ok([]);
     case 'research_admin_delivery_reliability_dashboard':return ok({reviewers:[],assignments:[],candidates:[]});
@@ -153,23 +159,27 @@ try{
  assert.equal(await p.locator('.dc-card').count(),5,'one checklist per dyad');
  assert.equal(await p.locator('.dc-card[open]').count(),1);
  const first=p.locator('.dc-card').first(),second=p.locator('.dc-card').nth(1);
- assert.equal(await first.locator('[data-dc-key="teacher_consent"].dc-done').count(),1);
- assert.equal(await first.locator('[data-dc-key="teacher_consent"] [data-rw-focus="teacher_consent"]').count(),1);
+ assert.equal(await first.locator('[data-dc-key="teacher_consent"]').isChecked(),true);
  assert.equal(await first.locator('[data-dc-key="teacher_interview"]').count(),1);
- await first.locator('[data-dc-key="measurement_setup"] summary').click();
- await visible(p,'.dc-card:first-child [data-dc-key="target_routine_finalized"]');
  await second.locator('summary').first().click();
- await second.locator('[data-dc-key="parent_permission"] [data-prep-edit]').click();
- await visible(p,'[data-prep-dialog][open]');
- await p.locator('[data-prep-dialog] select[name="status"]').selectOption('complete');
- await p.locator('[data-prep-dialog] textarea[name="note"]').fill('Fictional follow-up only');
- await p.locator('[data-prep-dialog] button[type="submit"]').click();
- await p.waitForFunction(()=>document.querySelectorAll('.dc-card')[1]?.querySelector('[data-dc-key="parent_permission"]')?.textContent.includes('Follow-up logged'));
- assert.equal(await second.locator('[data-dc-key="parent_permission"].dc-done').count(),0);
- assert.equal(await second.locator('[data-dc-key="parent_permission"] .dc-check').getAttribute('aria-label'),'Not complete');
- assert.equal(await second.getAttribute('open'),'');
- assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_record_preparation_event').length),1);
- console.log('Five dyad checklists: saved formal evidence, expandable setup, prospective follow-up save, and permission guard passed.');
+ const box=second.locator('[data-dc-key="parent_permission"]');
+ assert.equal(await box.isChecked(),false);
+ await box.check();
+ await p.waitForFunction(()=>document.querySelector('.pr-message')?.textContent==='Saved'&&document.querySelectorAll('.dc-card')[1]?.querySelector('[data-dc-key="parent_permission"]')?.checked===true);
+ assert.equal(await box.isChecked(),true);
+ assert.equal(await p.locator('[data-prep-dialog][open]').count(),0);
+ assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_create_task').length),1);
+ await p.locator('#rw-preparation-board [data-prep-refresh]').click();
+ await p.waitForFunction(()=>document.querySelectorAll('.dc-card')[1]?.querySelector('[data-dc-key="parent_permission"]')?.checked===true);
+ assert.equal(await box.isChecked(),true);
+ await box.uncheck();
+ await p.waitForFunction(()=>document.querySelector('.pr-message')?.textContent==='Saved'&&document.querySelectorAll('.dc-card')[1]?.querySelector('[data-dc-key="parent_permission"]')?.checked===false);
+ assert.equal(await box.isChecked(),false);
+ assert.equal(await first.locator('[data-dc-key="teacher_consent"]').isChecked(),true);
+ assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_create_task').length),1);
+ assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_set_task_status').length),2);
+ assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>/record_preparation_event|record_checklist_status|record_measure|record_phase|start_intervention/.test(x.name)).length),0);
+ console.log('Five dyad checklists: one-click check, uncheck, refresh persistence, and no official record mutations passed.');
  await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Dyad 1');await textHas(p,'#spring-planner-admin','Fictional Academy');
  assert.equal(await p.locator('#spring-planner-admin .mrp-event.mrp-priority').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(238, 231, 246)');
 

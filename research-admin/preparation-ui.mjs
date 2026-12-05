@@ -92,7 +92,12 @@ export function mountPreparationBoard(root,glance,state){
  async function refresh(message=''){
   if(!active()||saves)return;rememberOpen();root.innerHTML='<p class="rw-note" role="status">Loading checklists…</p>';
   if(glance)glance.innerHTML='<p class="rw-note">Checking preparation and follow-ups…</p>';
-  try{const evidence=await rpc(state.client,'research_admin_preparation_dashboard');if(!active())return;report=preparationBoard(state,evidence);draw(message);}
+  try{
+   const [evidence,ops]=await Promise.all([rpc(state.client,'research_admin_preparation_dashboard'),report?rpc(state.client,'research_admin_operations_dashboard'):null]);
+   if(!active())return;
+   if(ops){if(!Array.isArray(ops.study_wide_tasks))throw Error('Unable to load saved checkboxes.');state.operations.study_wide_tasks=ops.study_wide_tasks;}
+   report=preparationBoard(state,evidence);draw(message);
+  }
   catch(err){if(active()){root.innerHTML='<p role="alert" class="rw-note">Preparation unavailable. Refresh to retry.</p><button type="button" class="quiet" data-prep-refresh>Retry</button>';if(glance)glance.innerHTML='<p class="rw-note">Preparation evidence unavailable.</p>'+navigation('rw-preparation-section','Review preparation board');}}
  }
  function onCheck(input){
