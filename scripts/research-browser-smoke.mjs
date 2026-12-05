@@ -49,9 +49,26 @@ const data={
 function installFixture({mode,data}){
  const fixture=structuredClone(data);window.__mrFixtureCalls=[];
  let signedIn=mode!=='signedout',callbacks=[],prepEvents=[],studyTasks=[],nextTask=1;
- if(mode==='volunteer'||mode==='denied'){
+ if(mode==='volunteer'||mode==='collector'||mode==='denied'){
   fixture.tables.profiles[0].role='observer';
   fixture.tables.research_observers[0].observer_type='trained_observer';
+ }
+ const liveId='5f1c8000-0000-4000-8000-000000000020',otherObserver='5f1c8000-0000-4000-8000-000000000021';
+ let participantReady=false;
+ const liveSlots=fixture.tables.research_observation_schedule_slots;
+ if(mode==='scheduler'){
+  for(const row of fixture.tables.research_spring_planner_slots.slice(0,2)){row.claimed_by=otherObserver;row.claim_status='requested';row.state='requested';}
+  fixture.tables.research_observers.push({id:otherObserver,display_name:'Fictional IOA observer',observer_code:'IOA-FIXTURE',observer_type:'trained_observer',active:true});
+  fixture.tables.research_observer_accounts.push({observer_id:otherObserver,auth_user_id:'fixture-other-user',active:true});
+  fixture.tables.research_spring_planner_members.push({observer_id:otherObserver,enabled:true});
+  window.__mrFixtureReady=()=>{participantReady=true;};
+ }
+ if(mode==='collector'){
+  const slot=fixture.tables.research_spring_planner_slots[0];
+  slot.live_slot_id=liveId;
+  slot.claim_status='approved';
+  liveSlots.push({id:liveId,case_id:fixture.caseId,observation_date:'2027-01-05',planned_start_time:'13:15',planned_end_time:'13:45',status:'needs_assignment',attendance_status:'unchecked',primary_observer_id:otherObserver,secondary_observer_id:fixture.observerId,secondary_role:'formal_ioa',case_code_snapshot:'CASE-FICTIONAL-BROWSER',routine_label_snapshot:'Fictional work routine'});
+  window.__mrFixtureAttendance=()=>{liveSlots[0].status='confirmed';liveSlots[0].attendance_status='student_present';};
  }
  const record=(name,args)=>window.__mrFixtureCalls.push({name,args:structuredClone(args||{})});
  const ok=data=>({data:structuredClone(data),error:null});
@@ -87,7 +104,7 @@ function installFixture({mode,data}){
    record(name,args);
    if(!signedIn)return bad('Signed out');
    switch(name){
-    case 'is_research_admin':return ok(mode==='admin'||mode==='researcher');
+    case 'is_research_admin':return ok(mode==='admin'||mode==='researcher'||mode==='scheduler');
     case 'research_admin_intakes':return ok([]);
     case 'research_admin_ensure_weekly_qualtrics_study_task':return ok(true);
     case 'research_admin_operations_dashboard':return ok({cases:fixture.cases,study_wide_tasks:studyTasks});
@@ -112,7 +129,36 @@ function installFixture({mode,data}){
     case 'research_admin_weekly_checkins':return ok([]);
     case 'research_observer_spring_notices':return ok([]);
     case 'research_observer_delivery_tasks':return ok({authorized:false,tasks:[]});
-    case 'research_spring_signup_list':return ok({allowed:mode==='volunteer',slots:mode==='volunteer'?fixture.tables.research_spring_planner_slots.filter(s=>s.status==='open'):[]});
+    case 'research_spring_planner_manage':{
+     if(mode!=='scheduler'||args.action!=='approve'||args.target_ids?.length!==2)return bad('Unexpected admin planner action');
+     for(const row of fixture.tables.research_spring_planner_slots.filter(r=>args.target_ids.includes(r.id)))row.claim_status='approved';
+     return ok(true);
+    }
+    case 'research_admin_link_spring_slot':{
+     const row=fixture.tables.research_spring_planner_slots.find(r=>r.id===args.target_slot_id);
+     if(mode!=='scheduler'||!row||row.tier!==1||row.claim_status!=='approved'||row.live_slot_id||args.target_case_id!==fixture.caseId||args.allow_priority_solo!==false)return bad('Unexpected assignment attempt');
+     if(!participantReady)return bad('Required consent, eligibility, and measurement preparation must be documented before assignment');
+     row.live_slot_id=liveId;
+     liveSlots.push({id:liveId,case_id:fixture.caseId,observation_date:row.observation_date,planned_start_time:row.planned_start,planned_end_time:row.planned_end,status:'needs_assignment',attendance_status:'unchecked',primary_observer_id:fixture.observerId,secondary_observer_id:otherObserver,secondary_role:'formal_ioa',case_code_snapshot:'CASE-FICTIONAL-BROWSER',routine_label_snapshot:'Fictional work routine'});
+     return ok(liveId);
+    }
+    case 'research_admin_spring_attendance':{
+     const row=fixture.tables.research_spring_planner_slots.find(r=>r.id===args.target_plan_id);
+     if(mode!=='scheduler'||!row?.live_slot_id||args.attendance!=='student_present'||liveSlots.length!==1)return bad('Unexpected attendance action');
+     liveSlots[0].status='confirmed';liveSlots[0].attendance_status='student_present';return ok(true);
+    }
+    case 'research_observer_observation_packet':{
+     const row=liveSlots.find(r=>r.id===args.target_slot_id);
+     if(mode!=='collector'||!row||row.status!=='confirmed'||row.attendance_status!=='student_present')return bad('Attendance not confirmed');
+     return ok({slot:{...row,case_code:row.case_code_snapshot,routine_label:row.routine_label_snapshot},observer:{id:fixture.observerId,role:'secondary'},phase:'baseline',setup:{target_routine:'Fictional work routine',target_behavior_definition:'Fictional target behavior definition'},fidelity_targets:[{id:'fixture-target',domain:'Prevent',description:'Fictional fidelity target'}],ready_to_start:true,record:null});
+    }
+    case 'research_observer_start_observation':{
+     if(mode!=='collector'||args.target_slot_id!==liveId||liveSlots[0]?.status!=='confirmed')return bad('Collection is locked');
+     return ok({id:'fixture-observation-draft',status:'draft',started_at:new Date().toISOString(),elapsed_seconds:0,fidelity_scores:{},interval_scores:[]});
+    }
+    case 'research_observer_get_fidelity_outcomes':return mode==='collector'?ok({}):bad('Unexpected collection request');
+    case 'research_observer_get_fidelity_opportunities':return mode==='collector'?ok([]):bad('Unexpected collection request');
+    case 'research_spring_signup_list':return ok({allowed:mode==='volunteer'||mode==='collector',slots:['volunteer','collector'].includes(mode)?fixture.tables.research_spring_planner_slots.filter(s=>s.status==='open'&&!s.live_slot_id):[]});
     case 'research_spring_signup_change':
      if(mode!=='volunteer'||args.action!=='request'||args.target_ids?.length!==2)return bad('Unexpected reservation request');
      for(const s of fixture.tables.research_spring_planner_slots)if(args.target_ids.includes(s.id)){s.state='requested';s.claim_status='requested';s.claimed_by=fixture.observerId;}
@@ -217,6 +263,48 @@ try{
  assert.equal(await volunteer.page.locator('#spring-planner-observer [data-id="'+slots[2].id+'"]').count(),0);
  await volunteer.page.locator('#sign-out').click();await visible(volunteer.page,'#login-view');assert.equal(await volunteer.page.locator('#spring-planner-observer').textContent(),'');await unknown(volunteer.page);await volunteer.ctx.close();
  console.log('Mobile volunteer: paired sign-up, held-slot exclusion and sign-out cleanup passed.');
+
+ // Exercise the actual calendar approval and automatic assignment controls without any production requests.
+ const scheduler=await pageFor('scheduler');const sp=scheduler.page;
+ await sp.goto(origin+'/research-admin/#spring-planner-section');await visible(sp,'#home-view');
+ await textHas(sp,'#spring-planner-admin','Fictional Academy');
+ await sp.locator('#spring-planner-admin .mrp-management').filter({hasText:'Manage sign-ups and access'}).locator('summary').click();
+ await sp.locator('#spring-planner-admin [data-act="approve-all"]').click();
+ await textHas(sp,'#spring-planner-admin','2 approved reservations waiting.');
+ const firstEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]';
+ const secondEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[1].id+'"]';
+ await sp.locator(firstEvent).click();await textHas(sp,'#spring-planner-admin dialog','Complete required participant preparation.');
+ await sp.locator('#spring-planner-admin dialog [data-act="close"]').click();
+ await sp.locator(secondEvent).click();await textHas(sp,'#spring-planner-admin dialog','Waiting for participant enrollment.');
+ await sp.locator('#spring-planner-admin dialog [data-act="close"]').click();
+ assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),1);
+ await sp.evaluate(()=>window.__mrFixtureReady());
+ await sp.locator('#spring-planner-admin [data-act="refresh"]').click();
+ await textHas(sp,'#spring-planner-admin','1 assignment created.');
+ await sp.locator(firstEvent).click();await visible(sp,'#spring-planner-admin dialog [data-act="attendance-present"]');
+ await sp.locator('#spring-planner-admin dialog [data-act="attendance-present"]').click();
+ await textHas(sp,'#spring-planner-admin','Attendance confirmed.');
+ assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),2,'Already linked reservations must not be linked again');
+ assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_spring_attendance').length),1);
+ await unknown(sp);await scheduler.ctx.close();
+ console.log('Admin approval: early reservation retained, readiness retried, assignment created once, attendance confirmed.');
+
+ const collector=await pageFor('collector');const cp=collector.page;
+ await cp.goto(origin+'/observer/');await visible(cp,'#portal-view');
+ await textHas(cp,'#assignment-list','Awaiting attendance confirmation');
+ assert.equal(await cp.locator('#assignment-list .open-session').count(),0);
+ await cp.evaluate(()=>window.__mrFixtureAttendance());
+ await cp.locator('#refresh-assigned-sessions').click();
+ await visible(cp,'#assignment-list .open-session');
+ await cp.locator('#assignment-list .open-session').click();
+ await visible(cp,'#session-preflight');await textHas(cp,'#preflight-targets','Fictional fidelity target');
+ assert.equal(await cp.locator('#start-live-observation').isEnabled(),true);
+ await cp.locator('#start-live-observation').click();await visible(cp,'#collection-view');
+ assert.equal(await cp.locator('#interval-total').textContent(),'120');
+ await textHas(cp,'#fidelity-list','Fictional fidelity target');
+ assert.equal(await cp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_observer_start_observation').length),1);
+ await unknown(cp);await collector.ctx.close();
+ console.log('Observer assignment: attendance lock, refreshed session, correct packet, and actual 120-interval collection form passed.');
 
  const denied=await pageFor('denied');await denied.page.goto(origin+'/research-admin/');await visible(denied.page,'#unauthorized-view');assert.equal(await denied.page.locator('#home-view').isVisible(),false);await unknown(denied.page);await denied.ctx.close();
  assert.deepEqual(errors,[]);
