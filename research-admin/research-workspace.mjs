@@ -88,7 +88,7 @@ function outcomePlot(cases,state,key,label){
  const dates=all.map(r=>r.observation_date).sort(),lo=Date.parse(dates[0]+'T12:00:00Z'),hi=Date.parse(dates.at(-1)+'T12:00:00Z'),range=Math.max(hi-lo,86400000);
  const w=850,x0=130,x1=815,rowH=112,h=cases.length*rowH+40;
  const x=d=>x0+Math.max(0,Math.min(1,(Date.parse(d+'T12:00:00Z')-lo)/range))*(x1-x0);
- const colors={baseline:'#65758b',intervention:'#19776b',maintenance:'#9a7034'};
+ const colors={baseline:'#65758b',intervention:'#6d4bb3',maintenance:'#9b7130'};
  const tiers=cases.map((c,i)=>{
   const top=10+i*rowH,bottom=top+80,rs=series[i].rows;
   let out='<text x="8" y="'+(top+25)+'" class="rw-svg-label">'+e(participantLabel(c,state))+'</text>';
@@ -98,7 +98,7 @@ function outcomePlot(cases,state,key,label){
   if(!rs.length)out+='<text x="'+(x0+10)+'" y="'+(top+44)+'" class="rw-svg-tick">No finalized values</text>';
   return out;
  }).join('');
- return notice+'<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#19776b"></i>Intervention</span><span><i style="background:#9a7034"></i>Maintenance</span></div><p class="rw-note">Shared observation-date axis; points are actual measurements. Dashed lines mark resolved intervention/maintenance transitions inside the displayed range. No interpolation across probe gaps. Monitoring view, not the final publication graph.</p>';
+ return notice+'<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#6d4bb3"></i>Intervention</span><span><i style="background:#9b7130"></i>Maintenance</span></div><p class="rw-note">Shared observation-date axis; points are actual measurements. Dashed lines mark resolved intervention/maintenance transitions inside the displayed range. No interpolation across probe gaps. Monitoring view, not the final publication graph.</p>';
 }
 function renderData(state,cases){
  const root=document.getElementById('rw-outcome-view');

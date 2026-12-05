@@ -137,8 +137,17 @@ try{
  const {ctx,page:p}=await pageFor('admin');
  await p.goto(origin+'/research-admin/');await visible(p,'#home-view');await visible(p,'#rw-sidebar');
  assert.equal(await p.locator('#rw-nav a[data-rw-nav]').count(),9);
+ // Brand regression: exact website palette, no generic teal dashboard.
+ assert.equal(await p.locator('#rw-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(75, 47, 131)');
+ assert.equal(await p.locator('.rw-shell').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(251, 247, 237)');
+ assert.equal(await p.locator('.rw-kicker').first().evaluate(el=>getComputedStyle(el).color),'rgb(75, 47, 131)');
+ assert.equal(await p.locator('.rw-kpi').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+ console.log('Mission: Reinforceable purple, cream and white dashboard branding verified.');
+
  await nav(p,'participants');await textHas(p,'#rw-participant-list','MR-FICTIONAL-BROWSER');
  await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Fictional Academy');
+ assert.equal(await p.locator('#spring-planner-admin .mrp-event-priority').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(238, 231, 246)');
+
  await p.locator('#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]').click();
  await visible(p,'#spring-planner-admin dialog[open]');await p.locator('#spring-planner-admin dialog [data-act="close"]').click();
  await nav(p,'research-data');await textHas(p,'#rw-outcome-view','record needs review before plotting');

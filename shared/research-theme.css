@@ -1,0 +1,25 @@
+/* Mission: Reinforceable research palette. Brand colors follow assets/site/site.css.
+   Keep these research-only tokens separate from game and public-site styling.
+   Green, amber and red continue to indicate actual status, not decoration. */
+:root {
+  --mr-research-navy: #10243f;
+  --mr-research-purple: #6d4bb3;
+  --mr-research-purple-dark: #4b2f83;
+  --mr-research-gold: #f0c95a;
+  --mr-research-cream: #fbf7ed;
+  --mr-research-lavender: #eee7f6;
+  --mr-research-lavender-light: #faf7ff;
+  --mr-research-lavender-border: #d7caeb;
+  --mr-research-muted: #5d6a78;
+  --mr-research-line: #e6dfd2;
+  --mr-research-divider: #eee8dd;
+  --mr-research-field-line: #d8cde4;
+  --mr-research-focus: #9371ca;
+  --mr-research-warm-surface: #fcfbf8;
+  --mr-research-sidebar-hover: #5a3b92;
+  --mr-research-sidebar-selected: #6947a3;
+  --mr-research-sidebar-text: #f1eafa;
+  --mr-research-sidebar-muted: #dfd3ee;
+  --mr-research-sidebar-line: #795aa8;
+  --mr-research-success: #286a55;
+}
