@@ -1,5 +1,5 @@
 // Participant workspace: derived research summaries, not phase or intervention mutations.
-import {WORKING_PROTOCOL as P,PHASE_LABELS,validPercent,finalizedRows,phaseCoverage,interventionEstimate,teacherInitials,addDays} from './research-workspace-model.mjs';
+import {WORKING_PROTOCOL as P,PHASE_LABELS,validPercent,finalizedRows,phaseCoverage,interventionEstimate,teacherInitials,addDays,dyadLabel} from './research-workspace-model.mjs';
 import {baselineReadiness,currentByKey,attentionForCase} from './operations-model.mjs';
 export const PARTICIPANT_STAGES=Object.freeze([
  ['overview','Overview'],['setup','Enrollment & Setup'],['observations','Observations'],['intervention','Intervention'],['measures','Teacher Measures'],['maintenance','Maintenance'],['history','Context & History'],['closeout','Closeout']
@@ -36,7 +36,7 @@ export function renderParticipantHeader(row,item,prepared,e){
  const initials=teacherInitials(row?.teacher_name);
  const code=prepared?.participant?.participant_code||item?.study_id||'Study record';
  const phase=item?.current_phase||'prebaseline';
- return '<header class="pw-header"><div><p class="pw-kicker">PARTICIPANT RESEARCH RECORD'+(item?.is_test===true?' · QA ONLY':'')+'</p><h1>'+e(initials?initials+' · '+code:code)+'</h1><p>'+e(item?.protocol?.stagger_position?'Stagger position '+item.protocol.stagger_position:'Stagger not assigned')+' · '+e(item?.protocol?.planned_baseline_observations?item.protocol.planned_baseline_observations+' baseline minimum':'Baseline minimum pending')+(row?.grade_level?' · Grade '+e(row.grade_level):'')+'</p></div><div class="pw-header-right"><span class="pw-phase">'+e(label(phase))+'</span><button id="download-case-pdf" class="quiet case-report-button" type="button">Print case report</button></div></header>';
+ return '<header class="pw-header"><div><p class="pw-kicker">PARTICIPANT RESEARCH RECORD'+(item?.is_test===true?' · QA ONLY':'')+'</p><h1>'+e([item?.is_test===true?'':dyadLabel(item?.protocol?.stagger_position),initials,code].filter(Boolean).join(' · '))+'</h1><p>'+e(item?.protocol?.planned_baseline_observations?item.protocol.planned_baseline_observations+' baseline minimum':'Baseline minimum pending')+(row?.grade_level?' · Grade '+e(row.grade_level):'')+'</p></div><div class="pw-header-right"><span class="pw-phase">'+e(label(phase))+'</span><button id="download-case-pdf" class="quiet case-report-button" type="button">Print case report</button></div></header>';
 }
 export function renderParticipantOverview(item,e){
  const x=participantSummary(item),pre=x.phase==='prebaseline',elapsed=x.elapsed;

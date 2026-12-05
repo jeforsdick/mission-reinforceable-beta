@@ -129,7 +129,7 @@ export function preparationBoard(state,evidence,today=evidence?.today||dateKey()
  const prospects=plans.map(plan=>{
   const match=matchPlan(plan,refs,plans),c=match?actualCase(state,match):null;
   const tasks=PROSPECT_TASKS.map(([k,label,group,help])=>logistics(events,'plan',plan.scope_key,k,label,group,'participants',help));
-  return {plan,match:c?match:null,tasks,owner:(plan.teacher_initials||'Unconfirmed')+' · Tier '+plan.tier,held:Number(plan.held_slots)>0};
+  return {plan,match:c?match:null,tasks,owner:'Dyad '+plan.tier+' · '+(plan.teacher_initials||'Unconfirmed'),held:Number(plan.held_slots)>0};
  });
  const reports=refs.map(ref=>{
   const c=actualCase(state,ref);

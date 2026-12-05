@@ -4,7 +4,7 @@ import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-copy2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261205-copy2';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-copy2';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-batch5';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-dyads1';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
 
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,7 +32,7 @@ function readiness(c){const v=baselineReadiness(c);return v.ready?'Preparation c
 function phaseRow(c,state){
  const rows=finalizedRows(c),count=p=>rows.filter(r=>r.phase===p).length;
  const min=c.protocol?.planned_baseline_observations;
- return '<tr><td><strong>'+e(participantLabel(c,state))+'</strong><small>Tier '+e(c.protocol?.stagger_position??'unassigned')+'</small></td><td><span class="rw-phase rw-phase-'+e(c.current_phase||'prebaseline')+'">'+e(phase(c))+'</span></td><td>'+count('baseline')+(min!=null?' / '+e(min):'')+'</td><td>'+count('intervention')+'</td><td>'+count('maintenance')+'</td><td class="rw-next">'+e(action(c))+'</td><td>'+open(c)+'</td></tr>';
+ return '<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td><span class="rw-phase rw-phase-'+e(c.current_phase||'prebaseline')+'">'+e(phase(c))+'</span></td><td>'+count('baseline')+(min!=null?' / '+e(min):'')+'</td><td>'+count('intervention')+'</td><td>'+count('maintenance')+'</td><td class="rw-next">'+e(action(c))+'</td><td>'+open(c)+'</td></tr>';
 }
 function table(headers,rows){return '<div class="rw-table-scroll"><table class="rw-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';}
 function renderParticipants(state,cases){
@@ -114,7 +114,7 @@ function renderIntegrity(state,cases){
  mountIntegrityMonitor(root,state);
  mountDeliveryAdmin(document.getElementById('rw-delivery-reliability'),state.client,{isActive:()=>window.__mrResearchAdminState===state,onUpdate:()=>refreshIntegrity(state)});
  const protocol=[
- ['Design',P.design],['Baseline','3 initial overlapping probes; minima 6, 8, 10, 12, 14; weekly and cross-tier probes; 3 final consecutive probes'],
+ ['Design',P.design],['Baseline','3 initial overlapping probes; minima 6, 8, 10, 12, 14; weekly and cross-dyad probes; 3 final consecutive probes'],
  ['Intervention','20 eligible instructional days; approximately 3 observations per week; review ≥90% across 3 consecutive observations and trend'],
  ['Maintenance','3 planned weekly probes after withdrawal; weeks 4–5 as backup'],
  ['Observation','30 minutes simultaneous teacher fidelity and student behavior; 120 × 15-second partial intervals'],

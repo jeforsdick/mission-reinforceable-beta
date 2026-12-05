@@ -35,7 +35,7 @@ export function createPageActivation(){
 // Researcher-confirmed working specification; not an IRB approval record or a new launch gate.
 export const WORKING_PROTOCOL=Object.freeze({
  version:'2026-12-04-working',design:'Concurrent multiple-probe across dyads',
- baselineMinimums:[6,8,10,12,14],initialProbes:3,intermittent:'At least weekly and at intervention introduction in another tier',finalProbes:3,
+ baselineMinimums:[6,8,10,12,14],initialProbes:3,intermittent:'At least weekly and at intervention introduction in another dyad',finalProbes:3,
  ...TIMING_TARGETS,interventionObservationsPerWeek:3,
  maintenanceWeeks:[1,2,3],maintenanceBackupWeeks:[4,5],
  observationMinutes:30,studentIntervalSeconds:15,studentIntervals:120,
@@ -76,11 +76,15 @@ export function teacherInitials(name){
  if(!parts.length)return '';
  return (parts.length===1?parts[0].slice(0,2):parts[0][0]+parts.at(-1)[0]).toUpperCase().replace(/[^A-Z]/g,'');
 }
+export function dyadLabel(position){
+ const n=Number(position);return Number.isInteger(n)&&n>=1&&n<=5?'Dyad '+n:'';
+}
 export function participantLabel(c,state){
  const intake=(state?.intakes||[]).find(r=>r.converted_case_id===c.id);
  const initials=teacherInitials(intake?.teacher_name);
  const code=c.study_id||c.case_code||'Unassigned';
- return initials?initials+' · '+code:code;
+ const dyad=c.is_test===true?'':dyadLabel(c.protocol?.stagger_position);
+ return [dyad,initials,code].filter(Boolean).join(' · ');
 }
 export const dateKey=localStudyDate;
 export const addDays=shiftDate;

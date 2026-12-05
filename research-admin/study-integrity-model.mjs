@@ -78,7 +78,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
  const tiers=new Map();
  for(const c of cases){const tier=Number(c.protocol?.stagger_position);if(tier>=1&&tier<=5)tiers.set(tier,(tiers.get(tier)||0)+1);}
  const duplicateTiers=[...tiers].filter(([,n])=>n>1).map(([tier])=>tier);
- if(duplicateTiers.length)check(items,null,'duplicate-staggers','review','Reconcile duplicated stagger assignments','More than one current real record has position '+duplicateTiers.join(', ')+'. Tier-level reliability totals cannot be safely attributed until the assignments are reconciled.','overview','Design');
+ if(duplicateTiers.length)check(items,null,'duplicate-staggers','review','Reconcile duplicated stagger assignments','More than one current real record has position '+duplicateTiers.join(', ')+'. Dyad-level reliability totals cannot be safely attributed until the assignments are reconciled.','overview','Design');
  const outOfOrder=launched.some(a=>launched.some(b=>a.c.id!==b.c.id&&Number(a.c.protocol?.stagger_position)>Number(b.c.protocol?.stagger_position)&&a.p.start<=b.p.start));
  if(outOfOrder)check(items,null,'stagger-order','review','Review intervention introduction order','Intervention start dates differ from the planned order. Review dates and documented exceptions.','overview','Design');
  const common=entered.length?daysOf(phaseRows(entered[0],'baseline',today)).filter(d=>(!firstLaunch||d<firstLaunch)&&entered.every(c=>phaseRows(c,'baseline',today).some(r=>r.observation_date===d))):[];
@@ -112,13 +112,13 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
    if(late.length)check(items,c,'prep-late-documentation','review','Prerequisites documented after baseline date',late.length+' checklist record(s) have later recording timestamps. Verify original documentation rather than treating a backdated entry as contemporaneous evidence.','history','Enrollment');
    if(missing.length||!preTses)check(items,c,'prep-at-start','review','Verify prerequisites at baseline onset',[...missing,...(!preTses?['TSES Pre completion date']:[])].join('; ')+'. These are historical documentation checks, not permission to change records retroactively.','setup','Enrollment');
   }else if(phase!=='withdrawn')check(items,c,'missing-baseline-start','review','Baseline start not documented','Recorded phase history lacks a baseline onset.','history','Design');
-  if(firstLaunch&&bp&&bp.start>firstLaunch)check(items,c,'late-enrollment','review','Late baseline enrollment','Baseline began after the first intervention introduction. Review how this tier contributes to the concurrent design.','history','Design');
+  if(firstLaunch&&bp&&bp.start>firstLaunch)check(items,c,'late-enrollment','review','Late baseline enrollment','Baseline began after the first intervention introduction. Review how this dyad contributes to the concurrent design.','history','Design');
   const baseline=phaseRows(c,'baseline',today),bDates=daysOf(baseline);
   if(bp&&min&&baseline.length<min)check(items,c,'baseline-min',ip?'review':'track','Baseline observation minimum',baseline.length+' of '+min+' finalized; a minimum is not a phase-change decision.','observations','Design');
   if(bp&&ip){
    const previousDates=measurementDates.filter(d=>d<ip.start).slice(-P.finalProbes);
    const observed=previousDates.filter(d=>bDates.includes(d)).length;
-   if(previousDates.length<P.finalProbes||observed<P.finalProbes)check(items,c,'final-series','review','Final pre-intervention probe series',observed+' of '+P.finalProbes+' latest shared measurement dates have baseline points for this tier. Review timing and consecutive occasions.','observations','Design');
+   if(previousDates.length<P.finalProbes||observed<P.finalProbes)check(items,c,'final-series','review','Final pre-intervention probe series',observed+' of '+P.finalProbes+' latest shared measurement dates have baseline points for this dyad. Review timing and consecutive occasions.','observations','Design');
    check(items,c,'visual-analysis','review','Review baseline interpretation','Review level, trend, variability, condition separation and phase-decision rationale.','overview','Design');
   }
   if(bp&&(tier||0)>1){
@@ -128,7 +128,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   }
   for(const other of launched){
    if(other.c.id===c.id||!bp||other.p.start<bp.start||actualPhase(c,other.p.start)!=='baseline')continue;
-   if(!bDates.includes(other.p.start))check(items,c,'cross-tier-'+other.p.start,'review','Cross-tier probe not recorded','Another tier entered intervention '+other.p.start+'; no finalized baseline point appears for this tier on that date. Review the actual sequence and timing.','observations','Design');
+   if(!bDates.includes(other.p.start))check(items,c,'cross-tier-'+other.p.start,'review','Cross-dyad probe not recorded','Another dyad entered intervention '+other.p.start+'; no finalized baseline point appears for this dyad on that date. Review the actual sequence and timing.','observations','Design');
   }
   for(const p of phaseKeys){
    const n=phaseRows(c,p,today).length;
