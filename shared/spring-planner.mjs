@@ -1,4 +1,5 @@
-/* Private semester calendar. Admin can create guarded official assignments; study phases and observations remain separate. */
+/* Private semester calendar. Approved reservations reconcile into guarded official assignments. */
+import {isApprovedUnlinked,reconcileApprovedAssignments} from './spring-assignment-sync.mjs?v=20261205-auto1';
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e=escapeHtml;
 const phases=['baseline','intervention','maintenance'];
@@ -95,11 +96,11 @@ export function sameSchoolPair(rows,r){
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))>=5&&
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))<=30);
 }
-export async function mountSpringPlanner(root,client,{admin=false,researcherPreview=false}={}){
+export async function mountSpringPlanner(root,client,{admin=false,researcherPreview=false,canSync=()=>true}={}){
  if(!root||!client)return;
  if(root._mrPlannerAbort)root._mrPlannerAbort.abort();
  const controller=new AbortController(),token=Symbol('planner');root._mrPlanner=token;root._mrPlannerAbort=controller;
- let rows=[],allRows=[],disruptions=[],notices=[],formalProgress=[],members=[],roster=[],month=FIRST_MONTH,preview=researcherPreview,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='';
+ let rows=[],allRows=[],disruptions=[],notices=[],formalProgress=[],members=[],roster=[],month=FIRST_MONTH,preview=researcherPreview,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='',loading=false,assignmentWaiting=new Map();
  const active=()=>root._mrPlanner===token&&!controller.signal.aborted;
  const adminView=()=>admin&&!preview;
  const state=r=>r.disruption?(r.disruption.resolution==='pending'?'needs_reschedule':r.disruption.resolution==='replacement_planned'?'replaced':'reviewed_skip'):r.live_slot_id?(r.live?.status==='needs_assignment'?'awaiting_attendance':(['confirmed','completed','needs_reschedule','cancelled'].includes(r.live?.status)?r.live.status:'linked')):adminView()?(r.status==='open'?(r.claim_status||'available'):r.status):preview?(r.status==='hold'?'hold':r.claimed_by?'filled':'available'):r.state;
@@ -110,11 +111,10 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
  const opt=(v,label,selected)=>'<option value="'+e(v)+'" '+(selected===v?'selected':'')+'>'+e(label)+'</option>';
  const btn=(label,act,attrs='',outline=false)=>'<button type="button" class="mrp-button '+(outline?'mrp-outline':'')+'" data-act="'+act+'" '+attrs+(busy?' disabled':'')+'>'+label+'</button>';
  function notify(text){message=text;render();}
- async function reload(){
-  try{
+ async function readCalendarRows(){
    if(researcherPreview){
     const permission=await client.rpc('is_research_admin');
-    if(permission.error||permission.data!==true){allowed=false;rows=[];render();return;}
+    if(permission.error||permission.data!==true){allowed=false;rows=[];return;}
     const result=await client.from('research_spring_planner_slots')
       .select('id,tier,teacher_initials,observation_date,planned_start,planned_end,school,phase,purpose,ioa_target,status,claimed_by,time_confirmed,superseded_at,live_slot_id')
       .order('observation_date').order('planned_start');
@@ -153,16 +153,35 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
     rows=rows.map(r=>({...r,disruption:byPlan.get(r.id)||null}));
     allRows=allRows.map(r=>rows.find(x=>x.id===r.id)||r);
    }
+ }
+ async function reload(){
+  if(loading||!active())return;
+  loading=true;let linked=0;
+  try{
+   await readCalendarRows();
+   if(!active())return;
+   if(adminView()&&canSync()&&rows.some(isApprovedUnlinked)){
+    const result=await reconcileApprovedAssignments(client,rows,{today:fieldworkToday(),active:()=>active()&&adminView()&&canSync()});
+    if(!active())return;
+    assignmentWaiting=result.waiting;linked=result.created.length;
+    // Reload both plan and live rows after an attempt; another tab may have linked a row.
+    if(result.attempted)await readCalendarRows();
+    if(!active())return;
+    const pending=rows.filter(isApprovedUnlinked).length;
+    const summary=(linked?linked+' assignment'+(linked===1?'':'s')+' created. ':'')+(pending?pending+' approved reservation'+(pending===1?'':'s')+' waiting.':'');
+    if(summary)message=(message&&message!=='Saving…'?message+' ':'')+summary;
+   }else assignmentWaiting=new Map();
    if(!active())return;
    if(!mobileDay||monthStart(mobileDay)!==month)mobileDay=monthRows()[0]?.observation_date||monthGrid(month).find(d=>monthStart(d)===month)||month;
    render();
+   if(linked&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));
   }catch(err){
    if(active())root.innerHTML='<section class="mrp-shell"><h2>Observation calendar</h2><p role="alert">'+e(err.message||'Could not load calendar.')+'</p>'+btn('Try again','refresh')+'</section>';
-  }
+  }finally{loading=false;}
  }
  function event(r){
   const s=state(r),title=timeRange(r)+' · '+initials(r)+' · '+r.school+' · '+(s==='available'?(r.ioa_target?'Priority IOA':'Optional IOA'):stateLabel[s]||s);
-  const meta=adminView()?(stateLabel[s]||s)+(r.ioa_target?' · IOA':''):s==='available'?(r.ioa_target?'Priority IOA':'Optional'):stateLabel[s]||s;
+  const meta=adminView()?(isApprovedUnlinked(r)?'Approved · waiting':(stateLabel[s]||s))+(r.ioa_target?' · IOA':''):s==='available'?(r.ioa_target?'Priority IOA':'Optional'):stateLabel[s]||s;
   return '<button type="button" class="mrp-event mrp-event-'+e(s)+(r.ioa_target?' mrp-priority':'')+'" data-act="event" data-id="'+e(r.id)+'" aria-label="'+e(title)+'" title="'+e(title)+'"'+(busy?' disabled':'')+'>'+
    '<span class="mrp-event-time">'+e(timeRange(r))+'</span>'+
    '<span class="mrp-event-name">'+e(initials(r))+'<span class="mrp-event-dot" aria-hidden="true"> · </span><span class="mrp-event-school">'+e(r.school)+'</span></span>'+
@@ -186,14 +205,16 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   const pending=disruptions.filter(d=>d.resolution==='pending'),outstanding=notices.filter(n=>!n.acknowledged_at),today=fieldworkToday();
   const unchecked=rows.filter(r=>r.observation_date===today&&r.live?.status==='needs_assignment'&&!r.disruption);
   const overdue=rows.filter(r=>r.observation_date<today&&activePlan(r)&&(r.status==='open'||r.live_slot_id)&&r.live?.status!=='completed');
-  const entries=[...unchecked.map(r=>({r,label:'Confirm attendance'})),...overdue.map(r=>({r,label:'Past session · check whether it occurred'})),...pending.map(d=>({r:rows.find(r=>r.id===d.plan_slot_id),label:'Review replacement'})),...outstanding.map(n=>{const d=disruptions.find(d=>d.id===n.disruption_id);return {r:rows.find(r=>r.id===d?.plan_slot_id),label:'Contact / acknowledgment pending: '+nameOf(n.observer_id)}})].filter(x=>x.r);
-  return '<details class="mrp-review" '+(entries.length?'open':'')+'><summary>Scheduling tasks <small>'+unchecked.length+' attendance · '+overdue.length+' past sessions to review · '+pending.length+' scheduling decisions · '+outstanding.length+' unacknowledged notices</small></summary>'+(entries.length?'<div class="mrp-review-list">'+entries.map(({r,label})=>'<button class="mrp-review-row" type="button" data-act="event" data-id="'+e(r.id)+'"><span>'+e(initials(r)+' · '+shortDate(r.observation_date))+'</span><small>'+e(label)+'</small><span aria-hidden="true">›</span></button>').join('')+'</div>':'<p>No pending scheduling tasks.</p>')+'</details>';
+  const approvedWaiting=rows.filter(r=>isApprovedUnlinked(r)&&r.observation_date>=today);
+  const waitingToday=approvedWaiting.filter(r=>r.observation_date===today);
+  const entries=[...unchecked.map(r=>({r,label:'Confirm attendance'})),...waitingToday.map(r=>({r,label:assignmentWaiting.get(r.id)||'Approved · waiting for assignment'})),...overdue.map(r=>({r,label:'Past session · check whether it occurred'})),...pending.map(d=>({r:rows.find(r=>r.id===d.plan_slot_id),label:'Review replacement'})),...outstanding.map(n=>{const d=disruptions.find(d=>d.id===n.disruption_id);return {r:rows.find(r=>r.id===d?.plan_slot_id),label:'Contact / acknowledgment pending: '+nameOf(n.observer_id)}})].filter(x=>x.r);
+  return '<details class="mrp-review" '+(entries.length?'open':'')+'><summary>Scheduling tasks <small>'+unchecked.length+' attendance · '+approvedWaiting.length+' approved waiting · '+overdue.length+' past sessions to review · '+pending.length+' scheduling decisions · '+outstanding.length+' unacknowledged notices</small></summary>'+(entries.length?'<div class="mrp-review-list">'+entries.map(({r,label})=>'<button class="mrp-review-row" type="button" data-act="event" data-id="'+e(r.id)+'"><span>'+e(initials(r)+' · '+shortDate(r.observation_date))+'</span><small>'+e(label)+'</small><span aria-hidden="true">›</span></button>').join('')+'</div>':'<p>No pending scheduling tasks.</p>')+'</details>';
  }
  function management(){
   if(!adminView())return '';
   const warnings=travelWarnings(rows.filter(r=>monthStart(r.observation_date)===month));
   const drafts=rows.filter(r=>r.status==='draft'&&!r.live_slot_id).length,pending=rows.filter(r=>r.claim_status==='requested'&&!r.live_slot_id).length;
-  return '<details class="mrp-management"><summary>Manage sign-ups and access</summary><p>Open reviewed dates only. Held slots stay hidden. Sign-up is not collection access.</p><div class="mrp-admin-actions">'+btn('Open '+drafts+' draft slots','open-all','',true)+(pending?btn('Approve '+pending+' pending requests','approve-all'):'')+'</div>'+
+  return '<details class="mrp-management"><summary>Manage sign-ups and access</summary><p>Approved reservations become assignments when the dyad is ready. Confirm attendance on the observation day.</p><div class="mrp-admin-actions">'+btn('Open '+drafts+' draft slots','open-all','',true)+(pending?btn('Approve '+pending+' pending requests','approve-all'):'')+'</div>'+
    '<h4>Authorized observers</h4><div class="mrp-team">'+(roster.length?roster.map(o=>'<label><input type="checkbox" data-member="'+e(o.id)+'" '+(members.some(m=>m.observer_id===o.id&&m.enabled)?'checked':'')+'> '+e(o.display_name)+'</label>').join(''):'No linked active observer accounts found.')+'</div>'+
    (warnings.length?'<div class="mrp-warning"><strong>Travel / timing warnings for '+e(monthName(month))+'</strong><ul>'+warnings.map(w=>'<li>'+e(w.message)+'</li>').join('')+'</ul></div>':'')+'</details>';
  }
@@ -206,7 +227,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   const monthSelect=months.map(m=>opt(m,monthName(m),month)).join('');
   const dayRows=byDate.get(mobileDay)||[];
   root.innerHTML='<section class="mrp-shell mrp-calendar-shell" aria-label="Spring observation calendar">'+
-   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Select an observation to manage assignments and attendance.':preview?'Draft calendar. Reservations are disabled in preview.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
+   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Approve reservations and confirm attendance.':preview?'Draft calendar. Reservations are disabled in preview.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
    (researcherPreview?'<a class="mrp-button mrp-outline" href="/research-admin/#spring-planner-section">Manage calendar</a>':admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
    (preview?'<div class="mrp-notice">Researcher preview: drafts and held slots included. Observers see published slots only.</div>':'')+
    fieldworkQueue()+
@@ -217,7 +238,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    '<div class="mrp-message" role="status" aria-live="polite">'+e(message)+'</div>'+
    '<div class="mrp-calendar" aria-label="'+e(monthName(month))+' calendar"><div class="mrp-weekdays">'+['Mon','Tue','Wed','Thu','Fri'].map(d=>'<div>'+d+'</div>').join('')+'</div><div class="mrp-grid">'+monthGrid(month).map(d=>dayCell(d,byDate.get(d))).join('')+'</div></div>'+
    '<section class="mrp-mobile-agenda"><h3>'+e(shortDate(mobileDay))+'</h3><div>'+ (dayRows.length?dayRows.map(event).join(''):'<p>No observations scheduled.</p>')+'</div></section>'+
-   '<p class="mrp-calendar-foot">'+(adminView()?'No Friday observations. Draft slots do not enable collection.':'Monday–Thursday. Reservations require approval. Confirm attendance before travel.')+'</p>'+
+   '<p class="mrp-calendar-foot">'+(adminView()?'No Friday observations. Draft slots do not enable collection.':'Monday–Thursday. Approved assignments appear in My Confirmed Sessions.')+'</p>'+
    coveragePanel()+management()+
    '<dialog class="mrp-dialog" aria-labelledby="mrp-dialog-title"><div class="mrp-dialog-content"></div></dialog></section>';
  }
@@ -258,7 +279,10 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
     if(!r.claimed_by&&!['hold','cancelled'].includes(r.status))actions+=btn('Put on hold','hold',attrs,true);
     if(['draft','open'].includes(r.status))actions+=btn('Record missed / disrupted observation','disrupt',attrs,true);
     if(!r.claimed_by&&['draft','open','hold'].includes(r.status)&&r.observation_date>=fieldworkToday())actions+=btn(r.ioa_target?'Remove IOA priority':'Mark priority IOA','ioa-priority',attrs,true);
-    if(['draft','open'].includes(r.status)&&r.time_confirmed&&(!r.claimed_by||r.claim_status==='approved')){
+    if(isApprovedUnlinked(r)){
+     actions+='<p class="mrp-notice"><strong>Approved · waiting for assignment</strong><br>'+e(assignmentWaiting.get(r.id)||'Refresh the calendar to check readiness.')+'</p>';
+    }
+    if(['draft','open'].includes(r.status)&&r.time_confirmed&&!r.claimed_by){
      const cases=(window.__mrResearchAdminState?.operations?.cases||[]).filter(c=>c.is_test===false&&!c.archived_at&&Number(c.protocol?.stagger_position)===Number(r.tier));
      if(cases.length){
       actions+='<form class="mrp-link-form" data-link-form><p><strong>Create official assignment</strong></p><p>Verify participant, phase, permissions, measurement setup and observer clearance. Does not change phase or game access.</p><input type="hidden" name="id" value="'+e(r.id)+'"><label>Participant<select name="case_id" required><option value="">Choose matching study record</option>'+cases.map(c=>'<option value="'+e(c.id)+'">'+e(c.study_id||c.case_code)+' · '+e(c.current_phase||'prebaseline')+'</option>').join('')+'</select></label>'+(r.ioa_target&&!r.claimed_by?'<label><input type="checkbox" name="allow_solo" required> Explicitly use solo collection; IOA is still needed elsewhere</label>':'')+'<button class="mrp-button" type="submit">Create official assignment</button></form>';
@@ -272,7 +296,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(peers.length){const pair=[r,peers[0]].sort((a,b)=>a.planned_start.localeCompare(b.planned_start));actions='<div class="mrp-pair"><strong>Same-school double observation</strong><p>'+pair.map(x=>e(initials(x)+' · '+timeRange(x))).join('<br>')+'</p><small>60 minutes of observation, plus classroom transition.</small></div>'+btn('Sign up for both observations','request-pair','data-ids="'+e(pair.map(x=>x.id).join(','))+'"')+btn('Sign up for this observation only','request',attrs,true);}
    else actions=btn('Sign up for this observation','request',attrs);
   }else if(s==='requested')actions=btn('Withdraw request','release',attrs,true);
-  else if(s==='approved')actions='<p>Contact the researcher to change an approved reservation.</p>';
+  else if(s==='approved')actions='<p>Approved. Your assignment appears in My Confirmed Sessions once ready. Contact the researcher to change this reservation.</p><a class="mrp-button mrp-outline" href="#my-schedule">My Confirmed Sessions</a>';
   else actions='<p>This observation is already reserved.</p>';
   if(!preview&&s==='approved'&&r.time_confirmed&&!r.live_slot_id)actions+=btn('Add to my calendar','calendar',attrs,true);
   body.innerHTML='<div class="mrp-dialog-head"><div><p class="mrp-kicker">'+e(shortDate(r.observation_date))+'</p><h3 id="mrp-dialog-title">'+e(initials(r))+' · '+e(r.school)+'</h3></div><button type="button" class="mrp-close" data-act="close" aria-label="Close">×</button></div>'+
@@ -314,7 +338,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    const a=action==='open-all'?'open':action==='approve-all'?'approve':action==='request-pair'?'request':action;
    const result=await client.rpc(rpc,{target_ids:ids,action:a,...extra});
    if(result.error)throw result.error;
-   message=adminView()?'Planning update saved.':a==='release'?'Request withdrawn.':'Sign-up request sent. Await approval.';
+   message=adminView()?(a==='approve'?'Reservations approved.':'Planning update saved.'):a==='release'?'Request withdrawn.':'Sign-up request sent. Await approval.';
   }catch(err){message=err.message||'Could not save. Please try again.';}
   finally{busy=false;if(active()){await reload();if(active()&&adminView()&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}}
  }
@@ -335,7 +359,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   month=next;mobileDay=monthRows()[0]?.observation_date||monthGrid(month).find(d=>monthStart(d)===month)||month;render();
  }
  root.addEventListener('click',event=>{
-  if(!active()||busy)return;
+  if(!active()||busy||loading)return;
   const b=event.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,id=b.dataset.id;
   if(a==='prev'||a==='next'){setMonth(shiftMonth(month,a==='prev'?-1:1));return;}
@@ -358,7 +382,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(['request','release','open','hold','cancel','clear','approve','confirm_time'].includes(a))change([id],a);
  },{signal:controller.signal});
  root.addEventListener('change',async event=>{
-  if(!active()||busy)return;const t=event.target;
+  if(!active()||busy||loading)return;const t=event.target;
   if(t.name==='resolution'&&t.closest('[data-resolve-form]')){const row=t.closest('form').querySelector('[data-replacement-date]');row.hidden=t.value==='reviewed_skip';return;}
   if(t.dataset.filter==='month'){setMonth(t.value);return;}
   if(t.dataset.filter==='school'){school=t.value;render();return;}
@@ -371,7 +395,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   }
  },{signal:controller.signal});
  root.addEventListener('submit',event=>{
-  if(!active()||!adminView())return;
+  if(!active()||!adminView()||busy||loading)return;
   if(event.target.matches('[data-disrupt-form]')){event.preventDefault();const f=new FormData(event.target);const r=rows.find(x=>x.id===f.get('id'));if(!r)return;void reviewChange('research_admin_spring_record_disruption',{target_plan_id:r.id,target_reason:f.get('reason'),target_note:f.get('note'),target_phase_review:r.phase==='baseline'||f.has('phase_review')},'Disruption recorded. Review replacement and contact any assigned observers.');return;}
   if(event.target.matches('[data-resolve-form]')){event.preventDefault();const f=new FormData(event.target),resolution=f.get('resolution'),date=resolution==='reviewed_skip'?null:f.get('replacement_date');if(resolution==='replacement_planned'&&!date){window.alert('Choose a replacement date or record a reviewed skip.');return;}void reviewChange('research_admin_spring_resolve_disruption',{target_disruption_id:f.get('disruption_id'),target_resolution:resolution,target_date:date,target_note:f.get('note')},'Decision saved. Confirm the replacement draft before publishing.');return;}
   if(event.target.matches('[data-priority-form]')){event.preventDefault();const f=new FormData(event.target);void reviewChange('research_admin_spring_set_ioa_priority',{target_plan_id:f.get('id'),target_priority:f.get('priority')==='true',target_note:f.get('note')},'Priority updated. Actual IOA is unchanged.');return;}

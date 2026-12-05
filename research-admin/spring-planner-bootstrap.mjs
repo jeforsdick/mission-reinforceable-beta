@@ -1,5 +1,8 @@
-import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261205-dyads1';
+import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261205-auto1';
 const root=document.getElementById('spring-planner-admin');
-function load(){if(root&&window.__mrResearchAdminClient&&window.__mrResearchAdminState)mountSpringPlanner(root,window.__mrResearchAdminClient,{admin:true});}
-window.addEventListener('mr-research-page-activated',event=>{if(event.detail?.page==='calendar'&&event.detail.first)load();});
+function load(){
+ const state=window.__mrResearchAdminState;
+ if(root&&window.__mrResearchAdminClient&&state)mountSpringPlanner(root,window.__mrResearchAdminClient,{admin:true,canSync:()=>window.__mrResearchAdminState===state&&!document.getElementById('home-view')?.hidden&&!document.getElementById('rw-calendar')?.hidden});
+}
+window.addEventListener('mr-research-page-activated',event=>{if(event.detail?.page==='calendar'&&(event.detail.first||event.detail.changed))load();});
 if(window.__mrResearchAdminState&&!document.getElementById('home-view')?.hidden&&!document.getElementById('rw-calendar')?.hidden)load();
