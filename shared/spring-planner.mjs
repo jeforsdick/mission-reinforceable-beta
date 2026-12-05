@@ -180,9 +180,11 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   }finally{loading=false;}
  }
  function event(r){
-  const s=state(r),title=timeRange(r)+' · '+initials(r)+' · '+r.school+' · '+(s==='available'?(r.ioa_target?'Priority IOA':'Optional IOA'):stateLabel[s]||s);
-  const meta=adminView()?(isApprovedUnlinked(r)?'Approved · waiting':(stateLabel[s]||s))+(r.ioa_target?' · IOA':''):s==='available'?(r.ioa_target?'Priority IOA':'Optional'):stateLabel[s]||s;
-  return '<button type="button" class="mrp-event mrp-event-'+e(s)+(r.ioa_target?' mrp-priority':'')+'" data-act="event" data-id="'+e(r.id)+'" aria-label="'+e(title)+'" title="'+e(title)+'"'+(busy?' disabled':'')+'>'+
+  const s=state(r),phase=phases.includes(r.phase)?r.phase:'',phaseLabel=phase?fmtPhase(phase):'Phase not specified';
+  const status=adminView()&&isApprovedUnlinked(r)?'Approved · waiting':(stateLabel[s]||s);
+  const meta=phaseLabel+' · '+status+(r.ioa_target?' · Priority IOA':'');
+  const title=timeRange(r)+' · '+initials(r)+' · '+r.school+' · '+meta;
+  return '<button type="button" class="mrp-event mrp-event-'+e(s)+(phase?' mrp-phase-'+phase:'')+(r.ioa_target?' mrp-priority':'')+'" data-act="event" data-id="'+e(r.id)+'" aria-label="'+e(title)+'" title="'+e(title)+'"'+(busy?' disabled':'')+'>'+
    '<span class="mrp-event-time">'+e(timeRange(r))+'</span>'+
    '<span class="mrp-event-name">'+e(initials(r))+'<span class="mrp-event-dot" aria-hidden="true"> · </span><span class="mrp-event-school">'+e(r.school)+'</span></span>'+
    '<span class="mrp-event-status">'+e(meta)+'</span></button>';
@@ -195,7 +197,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
  }
  function coveragePanel(){
   if(!adminView())return '';
-  return '<details class="mrp-management"><summary>IOA planning and actual coverage</summary><p>Actual IOA counts finalized formal comparisons only.</p><div class="mrp-cover-grid">'+ioaReview(rows,formalProgress).map(t=>{
+  return '<details class="mrp-management"><summary>IOA planning and actual coverage</summary><p>Review provisional and approved sign-ups before assigning additional IOA. A reservation is not completed IOA; actual coverage counts finalized formal comparisons only.</p><div class="mrp-cover-grid">'+ioaReview(rows,formalProgress).map(t=>{
    const first=rows.find(r=>Number(r.tier)===t.tier);
    return '<article><h4>'+e(first?initials(first):'Dyad '+t.tier)+(t.tier===5?' · Conditional':'')+'</h4>'+t.phases.map(p=>'<div class="mrp-cover-row"><div><span>'+fmtPhase(p.phase)+'</span><strong>'+(p.completed?Math.round(100*p.formal/p.completed)+'%':'—')+'</strong></div><div class="mrp-meter"><i style="width:'+Math.min(100,p.completed?100*p.formal/p.completed:0)+'%"></i></div><small>Actual: '+p.formal+' / '+p.completed+' finalized · '+p.actualGap+' below 50%'+(p.summaryOnly?' · '+p.summaryOnly+' summary-only to review':'')+'</small><small>Plan: '+p.planned+' priority / '+p.count+' slots · '+p.approved+' approved · '+p.requested+' requested</small><small>'+p.remainingPriority+' remaining priority dates</small></div>').join('')+'</article>';
   }).join('')+'</div></details>';
@@ -214,7 +216,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!adminView())return '';
   const warnings=travelWarnings(rows.filter(r=>monthStart(r.observation_date)===month));
   const drafts=rows.filter(r=>r.status==='draft'&&!r.live_slot_id).length,pending=rows.filter(r=>r.claim_status==='requested'&&!r.live_slot_id).length;
-  return '<details class="mrp-management"><summary>Manage sign-ups and access</summary><p>Approved reservations become assignments when the dyad is ready. Confirm attendance on the observation day.</p><div class="mrp-admin-actions">'+btn('Open '+drafts+' draft slots','open-all','',true)+(pending?btn('Approve '+pending+' pending requests','approve-all'):'')+'</div>'+
+  return '<details class="mrp-management"><summary>Manage sign-ups and access</summary><p>All open observations accept sign-ups, including non-priority dates. Approved reservations become assignments when the dyad is ready. Confirm attendance on the observation day.</p><div class="mrp-admin-actions">'+btn('Open '+drafts+' draft slots','open-all','',true)+(pending?btn('Approve '+pending+' pending requests','approve-all'):'')+'</div>'+
    '<h4>Authorized observers</h4><div class="mrp-team">'+(roster.length?roster.map(o=>'<label><input type="checkbox" data-member="'+e(o.id)+'" '+(members.some(m=>m.observer_id===o.id&&m.enabled)?'checked':'')+'> '+e(o.display_name)+'</label>').join(''):'No linked active observer accounts found.')+'</div>'+
    (warnings.length?'<div class="mrp-warning"><strong>Travel / timing warnings for '+e(monthName(month))+'</strong><ul>'+warnings.map(w=>'<li>'+e(w.message)+'</li>').join('')+'</ul></div>':'')+'</details>';
  }
@@ -222,19 +224,20 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!active())return;
   if(!admin&&!allowed){root.innerHTML='<section class="mrp-shell"><h2>Observation calendar</h2><p>Your sign-up access is not enabled. Contact the researcher.</p></section>';return;}
   const slots=monthRows(),byDate=new Map(grouped(slots)),schoolNames=[...new Set(rows.map(r=>r.school))].sort();
-  const count=slots.filter(r=>r.ioa_target&&available(r)).length;
+  const count=slots.filter(r=>available(r)).length;
+  const priorityCount=slots.filter(r=>r.ioa_target&&available(r)).length;
   const own=rows.filter(r=>['requested','approved'].includes(state(r))).length;
   const monthSelect=months.map(m=>opt(m,monthName(m),month)).join('');
   const dayRows=byDate.get(mobileDay)||[];
   root.innerHTML='<section class="mrp-shell mrp-calendar-shell" aria-label="Spring observation calendar">'+
-   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Approve reservations and confirm attendance.':preview?'Draft calendar. Reservations are disabled in preview.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
+   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Open reviewed observations, collect sign-up requests, then review IOA coverage.':preview?'Draft calendar. Reservations are disabled in preview.':'Sign up for any available observation, not just priority IOA. Requests are provisional until approved.')+'</p></div><div class="mrp-heading-actions">'+
    (researcherPreview?'<a class="mrp-button mrp-outline" href="/research-admin/#spring-planner-section">Manage calendar</a>':admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
    (preview?'<div class="mrp-notice">Researcher preview: drafts and held slots included. Observers see published slots only.</div>':'')+
    fieldworkQueue()+
    '<div class="mrp-calendar-toolbar"><div class="mrp-month-control">'+btn('‹','prev','aria-label="Previous month" '+(month===FIRST_MONTH?'disabled':''),true)+'<select aria-label="Choose month" data-filter="month">'+monthSelect+'</select>'+btn('›','next','aria-label="Next month" '+(month===LAST_MONTH?'disabled':''),true)+'</div>'+
    '<div class="mrp-filter-group"><select aria-label="Filter by school" data-filter="school">'+opt('','All schools',school)+schoolNames.map(s=>opt(s,s,school)).join('')+'</select><label class="mrp-check"><input type="checkbox" data-filter="priority" '+(priority?'checked':'')+'> Priority IOA only</label></div></div>'+
-   '<div class="mrp-calendar-sub"><div class="mrp-legend"><span><i class="mrp-legend-dot priority"></i>Priority IOA</span><span><i class="mrp-legend-dot available"></i>'+ (adminView()?'Draft / open':'Available')+'</span><span><i class="mrp-legend-dot booked"></i>Reserved</span><span><i class="mrp-legend-dot held"></i>'+ (adminView()||researcherPreview?'On hold':'Filled')+'</span></div>'+
-   '<span class="mrp-calendar-count">'+slots.length+' observations'+(!adminView()?' · '+count+' priority open':'')+'</span></div>'+
+   '<div class="mrp-calendar-sub"><div class="mrp-legend" aria-label="Study phase colors"><span><i class="mrp-legend-dot mrp-legend-baseline"></i>Baseline</span><span><i class="mrp-legend-dot mrp-legend-intervention"></i>Intervention</span><span><i class="mrp-legend-dot mrp-legend-maintenance"></i>Maintenance</span><span><i class="mrp-legend-dot mrp-legend-priority"></i>Priority IOA (label and outline)</span></div>'+
+   '<span class="mrp-calendar-count">'+slots.length+' observations'+(!adminView()?' · '+count+' available · '+priorityCount+' priority IOA available':'')+'</span></div>'+
    '<div class="mrp-message" role="status" aria-live="polite">'+e([message,assignmentSummary].filter(Boolean).join(' '))+'</div>'+
    '<div class="mrp-calendar" aria-label="'+e(monthName(month))+' calendar"><div class="mrp-weekdays">'+['Mon','Tue','Wed','Thu','Fri'].map(d=>'<div>'+d+'</div>').join('')+'</div><div class="mrp-grid">'+monthGrid(month).map(d=>dayCell(d,byDate.get(d))).join('')+'</div></div>'+
    '<section class="mrp-mobile-agenda"><h3>'+e(shortDate(mobileDay))+'</h3><div>'+ (dayRows.length?dayRows.map(event).join(''):'<p>No observations scheduled.</p>')+'</div></section>'+
@@ -300,7 +303,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   else actions='<p>This observation is already reserved.</p>';
   if(!preview&&s==='approved'&&r.time_confirmed&&!r.live_slot_id)actions+=btn('Add to my calendar','calendar',attrs,true);
   body.innerHTML='<div class="mrp-dialog-head"><div><p class="mrp-kicker">'+e(shortDate(r.observation_date))+'</p><h3 id="mrp-dialog-title">'+e(initials(r))+' · '+e(r.school)+'</h3></div><button type="button" class="mrp-close" data-act="close" aria-label="Close">×</button></div>'+
-   '<p class="mrp-dialog-time">'+e(timeRange(r))+'</p><p class="mrp-dialog-meta">'+e(stateLabel[s]||s)+(r.ioa_target?' · Priority IOA':' · Optional IOA')+' · '+(r.time_confirmed?'Time confirmed':'Provisional time')+'</p>'+
+   '<p class="mrp-dialog-time">'+e(timeRange(r))+'</p><p class="mrp-dialog-meta">'+e(stateLabel[s]||s)+' · '+e(phases.includes(r.phase)?fmtPhase(r.phase):'Phase not specified')+(r.ioa_target?' · Priority IOA':' · Standard observation')+' · '+(r.time_confirmed?'Time confirmed':'Provisional time')+'</p>'+
    (adminView()?'<p class="mrp-dialog-meta">'+e(fmtPhase(r.phase))+' · '+e(r.purpose)+(r.researcher_required?' · Researcher present':'')+(r.claimed_by?' · '+e(nameOf(r.claimed_by)):'')+'</p>':'')+
    '<div class="mrp-dialog-actions">'+actions+'</div>';
   if(!dialog.open)dialog.showModal();
