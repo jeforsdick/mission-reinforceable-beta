@@ -23,8 +23,8 @@ function action(c){
  if(c.current_phase==='intervention'){
   const x=interventionEstimate(c);
   if(!x)return 'Confirm the recorded intervention start.';
-  if(x.reviewDue)return 'Review the 20-day target and fidelity trend; consult the committee if extension is needed.';
-  return 'Continue intervention and observations; '+x.days+' of 20 instructional days elapsed (calendar estimate).';
+  if(x.reviewDue)return 'Review fidelity and the 20-day target. Consult the committee about extensions.';
+  return 'Continue intervention and observations. '+x.days+' of 20 instructional days elapsed (calendar estimate).';
  }
  return nextAction(c);
 }
@@ -37,7 +37,7 @@ function phaseRow(c,state){
 function table(headers,rows){return '<div class="rw-table-scroll"><table class="rw-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';}
 function renderParticipants(state,cases){
  const root=document.getElementById('rw-participant-list');if(!root)return;
- root.innerHTML=cases.length?table(['Participant','Phase','Baseline','Intervention','Maintenance','Next action',''],cases.map(c=>phaseRow(c,state)).join('')):empty('No current coded research records','Review preparation and the intake queue. Potential participants and QA cases are not counted as enrolled.');
+ root.innerHTML=cases.length?table(['Participant','Phase','Baseline','Intervention','Maintenance','Next action',''],cases.map(c=>phaseRow(c,state)).join('')):empty('No current coded research records','Open the intake queue to prepare participants.');
 }
 function renderOverview(state,cases){
  const now=dateKey(),tasks=pendingTasks(state,now),active=cases.filter(c=>!['complete','withdrawn'].includes(c.current_phase));
@@ -48,25 +48,25 @@ function renderOverview(state,cases){
  const intakeCount=(state.intakes||[]).filter(r=>['submitted','approved'].includes(r.status)).length;
  const stats=[
  ['Active study records',active.length,pre.length+' in preparation','participants'],
- ['Finalized observations',records.length,'Actual data, not calendar slots','research-data'],
- ['Paired summary coverage',records.length?Math.round(paired/records.length*100)+'%':'—',paired+' recorded paired summaries · verify formal IOA in Study Integrity','study-integrity'],
- ['Saved research tasks',tasks.length,tasks.filter(t=>t.overdue).length+' overdue · includes future preparation','rw-preparation-section']
+ ['Finalized observations',records.length,'Finalized sessions only','research-data'],
+ ['Paired observation summaries',records.length?Math.round(paired/records.length*100)+'%':'—',paired+' paired summaries · see Study Integrity for formal IOA','study-integrity'],
+ ['Open tasks',tasks.length,tasks.filter(t=>t.overdue).length+' overdue','rw-preparation-section']
  ];
  document.getElementById('rw-overview-kpis').innerHTML=stats.map(([label,value,detail,page])=>'<a class="rw-kpi" href="#'+page+'" data-rw-nav="'+page+'"><span>'+e(label)+'</span><strong>'+e(value)+'</strong><small>'+e(detail)+'</small></a>').join('');
  const items=[];
  if(intakeCount)items.push({title:'Review enrollment queue',desc:intakeCount+' submitted or approved intake'+(intakeCount===1?'':'s'),control:link('Review intake','intake-queue-section')});
  for(const c of decisions)items.push({title:participantLabel(c,state)+' · Phase review',desc:action(c),control:open(c,'Review record')});
  for(const {c,x} of openEvents.slice(0,8))items.push({title:participantLabel(c,state)+' · Context event',desc:String(x.event_type||'Unresolved study event').replaceAll('_',' '),control:open(c,'Review history','operations','history')});
- document.getElementById('rw-action-queue').innerHTML=items.length?items.slice(0,12).map(x=>'<div class="rw-action-row"><div><strong>'+e(x.title)+'</strong><small>'+e(x.desc)+'</small></div>'+x.control+'</div>').join('')+(items.length>12?'<p class="rw-note">Additional context reviews are available in participant records.</p>':''):empty('No phase or context reviews flagged','Check the calendar and participant records for upcoming work.');
+ document.getElementById('rw-action-queue').innerHTML=items.length?items.slice(0,12).map(x=>'<div class="rw-action-row"><div><strong>'+e(x.title)+'</strong><small>'+e(x.desc)+'</small></div>'+x.control+'</div>').join('')+(items.length>12?'<p class="rw-note">More reviews in participant records.</p>':''):empty('No pending reviews','');
  document.getElementById('rw-today-date').textContent=fmtDay(now);
  const status=document.getElementById('rw-participant-status');
- status.innerHTML=cases.length?table(['Participant','Current phase','Next action',''],cases.map(c=>'<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td><span class="rw-phase">'+e(phase(c))+'</span></td><td>'+e(action(c))+'</td><td>'+open(c,'Open')+'</td></tr>').join('')):empty('No active participant records','Use Participants to manage enrollment and setup.');
+ status.innerHTML=cases.length?table(['Participant','Current phase','Next action',''],cases.map(c=>'<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td><span class="rw-phase">'+e(phase(c))+'</span></td><td>'+e(action(c))+'</td><td>'+open(c,'Open')+'</td></tr>').join('')):empty('No active participant records','Open Participants to begin enrollment.');
 }
 async function renderToday(state,cases){
  const root=document.getElementById('rw-today-schedule');if(!root)return;
  const token=Symbol();root._rwLoad=token;
  const current=()=>root._rwLoad===token&&window.__mrResearchAdminState===state;
- if(!cases.length){root.innerHTML=empty('No live sessions today','Semester planning and confirmed data collection are kept distinct.');return;}
+ if(!cases.length){root.innerHTML=empty('No live sessions today','');return;}
  root.innerHTML='<p class="rw-note" role="status">Checking today’s live assignments…</p>';
  try{
   const result=await state.client.from('research_observation_schedule_slots')
@@ -78,13 +78,13 @@ async function renderToday(state,cases){
   root.innerHTML=rows.length?rows.map(r=>{
    const c=cases.find(c=>c.id===r.case_id),att=String(r.attendance_status||'unchecked').replaceAll('_',' ');
    return '<div class="rw-action-row"><div><strong>'+e(fmtTime(r.planned_start_time)+'–'+fmtTime(r.planned_end_time))+' · '+e(participantLabel(c,state))+'</strong><small>'+e(String(r.status||'unassigned').replaceAll('_',' '))+' · Attendance: '+e(att)+(r.secondary_observer_id?' · Paired observer assigned':'')+'</small></div>'+link('Calendar','calendar')+'</div>';
-  }).join(''):empty('No live observations today','Draft semester slots are not live assignments.');
+  }).join(''):empty('No live observations today','');
  }catch(err){if(current())root.innerHTML=empty('Unable to load today’s assignments','Open the Calendar or refresh before traveling.');}
 }
 function outcomePlot(cases,state,key,label){
  const now=dateKey(),series=cases.map(c=>outcomeSeries(c,key,now)),all=series.flatMap(s=>s.rows),excluded=series.reduce((n,s)=>n+s.excluded.length,0);
- const notice=excluded?'<div class="rw-notice" role="status"><strong>'+excluded+' finalized '+(excluded===1?'record needs':'records need')+' review before plotting.</strong><p>Invalid dates, future dates, phase discrepancies or missing outcomes are not plotted as valid evidence. Source records are preserved. '+link('Review Study Integrity','study-integrity')+'</p></div>':'';
- if(!all.length)return notice+empty('No plottable '+label.toLowerCase()+' data','The chart uses actual finalized measurements that match effective phase history, not planned or practice records.');
+ const notice=excluded?'<div class="rw-notice" role="status"><strong>'+excluded+' finalized '+(excluded===1?'record needs':'records need')+' review before plotting.</strong><p>Invalid dates, phase mismatches and missing outcomes are excluded from graphs, not deleted. '+link('Review Study Integrity','study-integrity')+'</p></div>':'';
+ if(!all.length)return notice+empty('No plottable '+label.toLowerCase()+' data','No valid finalized measurements to plot.');
  const dates=all.map(r=>r.observation_date).sort(),lo=Date.parse(dates[0]+'T12:00:00Z'),hi=Date.parse(dates.at(-1)+'T12:00:00Z'),range=Math.max(hi-lo,86400000);
  const w=850,x0=130,x1=815,rowH=112,h=cases.length*rowH+40;
  const x=d=>x0+Math.max(0,Math.min(1,(Date.parse(d+'T12:00:00Z')-lo)/range))*(x1-x0);
@@ -98,7 +98,7 @@ function outcomePlot(cases,state,key,label){
   if(!rs.length)out+='<text x="'+(x0+10)+'" y="'+(top+44)+'" class="rw-svg-tick">No finalized values</text>';
   return out;
  }).join('');
- return notice+'<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#6d4bb3"></i>Intervention</span><span><i style="background:#9b7130"></i>Maintenance</span></div><p class="rw-note">Shared observation-date axis; points are actual measurements. Dashed lines mark resolved intervention/maintenance transitions inside the displayed range. No interpolation across probe gaps. Monitoring view, not the final publication graph.</p>';
+ return notice+'<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#6d4bb3"></i>Intervention</span><span><i style="background:#9b7130"></i>Maintenance</span></div><p class="rw-note">Dashed lines mark phase changes. Probe gaps are not interpolated. Monitoring graph only.</p>';
 }
 function renderData(state,cases){
  const root=document.getElementById('rw-outcome-view');
@@ -107,7 +107,7 @@ function renderData(state,cases){
  const key=selected==='student'?'student_target_behavior_percent':'teacher_fidelity_percent',label=selected==='student'?'Student target behavior':'Teacher implementation fidelity';
  root.innerHTML='<div class="rw-chart-controls"><button class="rw-chip" type="button" data-rw-outcome="teacher" aria-pressed="'+(selected==='teacher')+'">Teacher fidelity</button><button class="rw-chip" type="button" data-rw-outcome="student" aria-pressed="'+(selected==='student')+'">Student behavior</button></div><h3>'+e(label)+'</h3>'+outcomePlot(cases,state,key,label);
  const latest=cases.map(c=>{const rows=finalizedRows(c);return {c,last:rows.at(-1),n:rows.length};});
- document.getElementById('rw-data-table').innerHTML=latest.length?table(['Participant','Finalized','Latest date','Teacher fidelity','Student behavior',''],latest.map(({c,last,n})=>'<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td>'+n+'</td><td>'+e(last?.observation_date||'—')+'</td><td>'+pct(last?.teacher_fidelity_percent)+'</td><td>'+pct(last?.student_target_behavior_percent)+'</td><td>'+open(c,'Review observations','operations','observations')+'</td></tr>').join('')):empty('No study data loaded','Study records will appear after enrollment and setup.');
+ document.getElementById('rw-data-table').innerHTML=latest.length?table(['Participant','Finalized','Latest date','Teacher fidelity','Student behavior',''],latest.map(({c,last,n})=>'<tr><td><strong>'+e(participantLabel(c,state))+'</strong></td><td>'+n+'</td><td>'+e(last?.observation_date||'—')+'</td><td>'+pct(last?.teacher_fidelity_percent)+'</td><td>'+pct(last?.student_target_behavior_percent)+'</td><td>'+open(c,'Review observations','operations','observations')+'</td></tr>').join('')):empty('No study data loaded','');
 }
 function renderIntegrity(state,cases){
  const root=document.getElementById('rw-integrity');if(!root)return;
@@ -126,13 +126,13 @@ function renderIntegrity(state,cases){
 function renderStudio(state,cases){
  const root=document.getElementById('rw-studio-list');
  const eligible=cases.filter(c=>(state.intakes||[]).some(i=>i.converted_case_id===c.id));
- const items=(rows,tag)=>rows.length?rows.map(c=>{const ready=gamePreparationReadiness(c,c.prepared_content||{});return '<div class="rw-action-row"><div><strong>'+e(tag?c.study_id||c.case_code:participantLabel(c,state))+'</strong><small>'+e(tag?'QA only · excluded from study outcomes':ready.ready?'Intervention preparation checks complete':ready.missing.length+' preparation checks remaining')+'</small></div>'+open(c,'Open Game Studio','game-creation')+'</div>';}).join(''):empty(tag?'No linked QA cases':'No linked participant authoring records','Use Participants to prepare a current research record.');
- root.innerHTML='<h3>Participant intervention preparation</h3>'+items(eligible,false)+'<p class="rw-note">Testing and test-account controls are available in the separate QA section below.</p>'+link('QA cases and test accounts','qa-case-tools');
+ const items=(rows,tag)=>rows.length?rows.map(c=>{const ready=gamePreparationReadiness(c,c.prepared_content||{});return '<div class="rw-action-row"><div><strong>'+e(tag?c.study_id||c.case_code:participantLabel(c,state))+'</strong><small>'+e(tag?'QA only · excluded from study outcomes':ready.ready?'Intervention preparation checks complete':ready.missing.length+' preparation checks remaining')+'</small></div>'+open(c,'Open Game Studio','game-creation')+'</div>';}).join(''):empty(tag?'No linked QA cases':'No linked participant authoring records','');
+ root.innerHTML='<h3>Participant intervention preparation</h3>'+items(eligible,false)+''+link('QA cases and test accounts','qa-case-tools');
 }
 function renderExports(state){
  const x=summaryExport(state);const root=document.getElementById('rw-export-center');
  mountAnalysisExport(document.getElementById('rw-analysis-package'),state);
- root.innerHTML='<div class="rw-export-row"><div><strong>Quick observation summaries · interim CSV</strong><small>'+x.rows.length+' finalized records in the loaded dashboard · use the complete package above for raw records and revisions.</small><small>Snapshot of loaded data only; not a final analysis dataset.</small></div><button class="rw-open" type="button" data-rw-export="summary" '+(x.rows.length?'':'disabled')+'>Download CSV</button></div>'+
+ root.innerHTML='<div class="rw-export-row"><div><strong>Observation summary CSV</strong><small>'+x.rows.length+' finalized records. Use the ZIP for raw data and revisions.</small><small>Dashboard summary only.</small></div><button class="rw-open" type="button" data-rw-export="summary" '+(x.rows.length?'':'disabled')+'>Download CSV</button></div>'+
  (x.issues.length?'<div class="rw-notice">'+x.issues.map(i=>'<p>'+e(i)+'</p>').join('')+'</div>':'');
 }
 // One mounted tool per data-refresh generation. Opening another page does not reload unrelated tools.
@@ -166,7 +166,7 @@ function refreshIntegrity(state){
  activation.invalidate('study-integrity');
  if(lastRoute?.page==='study-integrity'&&!byId('home-view')?.hidden){
   activation.enter('study-integrity');mountIntegrityMonitor(byId('rw-integrity'),state);
- }else if(byId('rw-integrity-glance'))byId('rw-integrity-glance').innerHTML='<p class="rw-note">Evidence has changed. Open Study Integrity for the updated review.</p>';
+ }else if(byId('rw-integrity-glance'))byId('rw-integrity-glance').innerHTML='<p class="rw-note">Open Study Integrity to refresh checks.</p>';
 }
 function activateResearchPage(page){
  if(!isCurrent())return;
@@ -217,7 +217,7 @@ export function buildResearchNavigation(){
 export function renderResearchWorkspace(state){
  invalidatePanels();workspaceState=state;preparationMounted=false;activation.reset();
  const cases=researchCases(state);
- const glance=byId('rw-integrity-glance');if(glance)glance.innerHTML='<p class="rw-note">Open Study Integrity to run the current evidence checks. Detailed reviews load on demand.</p>';
+ const glance=byId('rw-integrity-glance');if(glance)glance.innerHTML='<p class="rw-note">Open Study Integrity to check protocol and data quality.</p>';
  renderOverview(state,cases);renderParticipants(state,cases);
  applyResearchPage();
 }

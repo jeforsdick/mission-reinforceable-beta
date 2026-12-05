@@ -2,30 +2,30 @@
 import {CHECKLIST,MEASURES,baselineReadiness,gamePreparationReadiness,currentByKey,observerBaselineReady} from './operations-model.mjs';
 import {WORKING_PROTOCOL as P,researchCases,validStudyCode,participantLabel,dateKey,interventionEstimate,finalizedRows,pendingTasks} from './research-workspace-model.mjs';
 export const STUDY_TASKS=[
- ['protocol_review','Reconcile protocol and committee decisions','Study governance','study-integrity','Document concurrent multiple-probe procedures, instructional-day duration and maintenance plan; verify applicable approved protocol.'],
- ['approved_storage','Verify approved research storage','Study governance','data-exports','Confirm storage, permissions and coded-data procedures before collecting or importing study data.'],
+ ['protocol_review','Confirm approved protocol','Study governance','study-integrity','Verify approved design, intervention duration and maintenance schedule.'],
+ ['approved_storage','Verify approved research storage','Study governance','data-exports','Verify approved storage and access before collection or import.'],
  ['presurvey_setup','Verify coded TSES Pre administration','Before baseline','data-exports','Test participant-code entry and numeric scale mapping with a fictional response.'],
- ['observer_irb_training','Verify observer authorization and training','Before baseline','observer-team','Confirm approved research personnel, human-subjects training and independent collection qualifications.'],
- ['calendar_review','Review spring observation plan','Before baseline','calendar','Confirm actual participants, stagger, overlapping probes and routine times.'],
+ ['observer_irb_training','Verify observer authorization and training','Before baseline','observer-team','Verify IRB authorization, training and clearance.'],
+ ['calendar_review','Review spring observation plan','Before baseline','calendar','Confirm participants, stagger, probe overlap and observation times.'],
  ['signup_qa','Verify observer sign-up workflow','Before baseline','calendar','Test sign-up, reservations, attendance and exception handling before publication.'],
  ['baseline_collection_qa','Verify baseline data collection and IOA','Before baseline','research-data','Complete fictional simultaneous 30-minute observation, finalization and paired IOA test.'],
- ['release_review','Review and approve production release','Before baseline','overview','Complete authenticated browser and regression testing; no automatic deployment.']
+ ['release_review','Review and approve production release','Before baseline','overview','Test the preview and approve production release.']
 ];
 export const PROSPECT_TASKS=[
- ['teacher_contact','Teacher contact and reply','Outreach','Contact/reply only; does not establish consent.'],
+ ['teacher_contact','Contact teacher','Outreach','Record consent separately.'],
  ['eligibility_contact','Review interest and eligibility','Enrollment','Confirm grade, existing individualized function-based BSP, coaching and appropriate safety screening.'],
- ['enrollment_followup','Arrange intake and participant record','Enrollment','Follow up on enrollment and the coded research record; not an enrollment decision.'],
- ['family_permission_followup','Parent permission follow-up','Permissions','Log coordination only; actual permission belongs in the research record.'],
- ['student_assent_followup','Student assent follow-up','Permissions','Log visit/coordination only; actual assent belongs in the research record.'],
- ['premeasure_followup','TSES Pre follow-up','Teacher measures','Send the coded pre-measure after teacher consent; completion must be recorded separately.'],
- ['routine_followup','Confirm classroom routine and time','Fieldwork','Coordinate a suitable observation routine and classroom time.']
+ ['enrollment_followup','Arrange intake and participant record','Enrollment','Create the coded record after eligibility review.'],
+ ['family_permission_followup','Parent permission follow-up','Permissions','Record permission in the participant record.'],
+ ['student_assent_followup','Student assent follow-up','Permissions','Record assent in the participant record.'],
+ ['premeasure_followup','TSES Pre follow-up','Teacher measures','Send TSES Pre after consent. Record completion separately.'],
+ ['routine_followup','Confirm classroom routine and time','Fieldwork','Confirm routine and observation time.']
 ];
 const CASE_LOGISTICS=[
- ['teacher_contact','Teacher contact and reply','Enrollment','setup','Contact logistics only; teacher consent is separate.'],
- ['eligibility_review','Eligibility reviewed','Enrollment','setup','Document investigator eligibility review, not a replacement for formal screening.'],
+ ['teacher_contact','Contact teacher','Enrollment','setup','Record consent separately.'],
+ ['eligibility_review','Eligibility reviewed','Enrollment','setup','Complete formal eligibility screening.'],
  ['time_confirmation','Classroom observation time confirmed','Measurement','setup','Confirm time with teacher and review the planned/live calendar.'],
- ['case_observer_review','Participant-specific observer preparation','Measurement','setup','Review operational definitions and fidelity scoring with observers before independent collection.'],
- ['coaching_documentation','Coaching-as-usual documentation arranged','Measurement','history','Confirm how existing district or school coaching contacts will be documented.'],
+ ['case_observer_review','Participant-specific observer preparation','Measurement','setup','Review definitions and fidelity scoring with observers before collection.'],
+ ['coaching_documentation','Coaching-as-usual documentation arranged','Measurement','history','Confirm how coaching contacts will be recorded.'],
  ['condition_check','Verify baseline condition separation','Baseline readiness','setup','Confirm no MR access, prompts or researcher-delivered performance feedback before intervention.']
 ];
 const stageFor=key=>key==='tses_pre'||['tses_post','urp_ir','teacher_interview'].includes(key)?'measures':['stagger_assignment','observation_setup','active_fidelity_targets','observer_readiness','study_code'].includes(key)?'setup':key==='intervention_orientation'||key==='intervention_preparation'||key==='intervention_decision'?'intervention':key==='maintenance_review'?'maintenance':key==='closeout_review'?'closeout':'setup';
@@ -60,11 +60,11 @@ export function casePreparation(c,ref,events,plan=null,today=dateKey()){
  const codeOk=validStudyCode(c.study_id)&&c.study_id===ref.study_id;
  const baselineItems=CHECKLIST.slice(0,10).map(([k,label])=>{
   const row=checklist[k],na=k==='student_assent'&&row?.status==='not_applicable',done=(row?.status==='complete'||na)&&dateValid(row?.status_date)&&row.status_date<=today;
-  return evidence(map,key,k,label,['teacher_consent','parent_permission','student_assent'].includes(k)?'Permissions':k==='baseline_orientation'?'Baseline readiness':'Measurement',done,'Use the original protocol checklist event, including its recorded date.',{na,review:!!row&&['complete','not_applicable'].includes(row.status)&&!done});
+  return evidence(map,key,k,label,['teacher_consent','parent_permission','student_assent'].includes(k)?'Permissions':k==='baseline_orientation'?'Baseline readiness':'Measurement',done,'Record status and date in the checklist.',{na,review:!!row&&['complete','not_applicable'].includes(row.status)&&!done});
  });
  const measure=(k,label,group='Teacher measures')=>{
   const m=measures[k],done=m?.status==='complete'&&dateValid(m.completed_on)&&m.completed_on<=today;
-  return evidence(map,key,k,label,group,done,'Use the original teacher measure administration record. Survey responses/scoring are reconciled separately.',{review:m?.status==='complete'&&!done});
+  return evidence(map,key,k,label,group,done,'Record completion in Teacher Measures; import responses separately.',{review:m?.status==='complete'&&!done});
  };
  const tier=Number(c.protocol?.stagger_position),min=Number(c.protocol?.planned_baseline_observations);
  const assignment=tier>=1&&tier<=5&&Number(ref.tier)===tier&&P.baselineMinimums[tier-1]===min;
@@ -81,14 +81,14 @@ export function casePreparation(c,ref,events,plan=null,today=dateKey()){
  }
  const all=[
   ...log.filter(x=>['teacher_contact','eligibility_review'].includes(x.key)),
-  evidence(map,key,'study_code','Unique coded participant ID','Enrollment',codeOk,'Study ID must be a valid, unique non-QA code.'),
+  evidence(map,key,'study_code','Unique coded participant ID','Enrollment',codeOk,'Use a valid, unique non-QA study ID.'),
   ...baselineItems.filter(x=>x.group==='Permissions'),
   measure('tses_pre','TSES Pre','Baseline readiness'),
   ...baselineItems.filter(x=>x.group==='Measurement'),
   evidence(map,key,'observation_setup','Observation measurement setup','Measurement',setup,'Verify the actual routine and target-behavior definitions.'),
-  evidence(map,key,'active_fidelity_targets','Active individualized fidelity checklist','Measurement',Number(c.active_fidelity_target_count)>0,'Active measurement targets, not game-content readiness.'),
+  evidence(map,key,'active_fidelity_targets','Active individualized fidelity checklist','Measurement',Number(c.active_fidelity_target_count)>0,'Finalize the observation checklist.'),
   ...log.filter(x=>['time_confirmation','case_observer_review','coaching_documentation'].includes(x.key)),
-  evidence(map,key,'observer_readiness','Qualified observer available','Measurement',observerBaselineReady(c),'Current formal clearance is distinct from training completion.'),
+  evidence(map,key,'observer_readiness','Qualified observer available','Measurement',observerBaselineReady(c),'Verify independent collection clearance.'),
   evidence(map,key,'stagger_assignment','Stagger and minimum baseline assignment','Baseline readiness',assignment,'Verify the recorded stagger and minimum 6/8/10/12/14 observations.'),
   ...baselineItems.filter(x=>x.group==='Baseline readiness'),
   condition
@@ -102,17 +102,17 @@ export function casePreparation(c,ref,events,plan=null,today=dateKey()){
  const later=[];
  if(phase==='baseline'){
   const game=gamePreparationReadiness(c,c.prepared_content||{});
-  later.push(evidence(map,key,'intervention_preparation','Prepare game and resources before intervention','Intervention preparation',game.ready,'Review protected content, resources, QA and account setup separately.'));
-  later.push(evidence(map,key,'intervention_decision','Review baseline probes and phase introduction','Intervention preparation',false,'Researcher reviews data, overlapping probes and launch readiness; never an automatic switch.'));
+  later.push(evidence(map,key,'intervention_preparation','Prepare game and resources before intervention','Intervention preparation',game.ready,'Review game, resources, QA and account setup.'));
+  later.push(evidence(map,key,'intervention_decision','Review baseline probes and phase introduction','Intervention preparation',false,'Review baseline data, probe overlap and launch readiness.'));
  }else if(phase==='intervention'){
   const iv=interventionEstimate(c,today);
   const orientation=checklist.intervention_orientation;
-  later.push(evidence(map,key,'intervention_orientation','Intervention orientation','Intervention',orientation?.status==='complete'&&dateValid(orientation.status_date)&&orientation.status_date<=today,'Use the documented intervention-orientation record.'));
-  if(iv?.reviewDue)later.push(evidence(map,key,'intervention_decision','Review intervention duration and fidelity','Intervention',false,'Review 20 eligible instructional days, recent fidelity, visual trend and committee consultation if extension is needed.'));
+  later.push(evidence(map,key,'intervention_orientation','Intervention orientation','Intervention',orientation?.status==='complete'&&dateValid(orientation.status_date)&&orientation.status_date<=today,'Record intervention orientation.'));
+  if(iv?.reviewDue)later.push(evidence(map,key,'intervention_decision','Review intervention duration and fidelity','Intervention',false,'Review 20 instructional days, fidelity and trend. Consult the committee about extensions.'));
  }else if(phase==='maintenance'){
   later.push(evidence(map,key,'maintenance_review','Review follow-up observations','Maintenance',finalizedRows(c).filter(r=>r.phase==='maintenance'&&r.observation_date<=today).length>=3,'Three planned weekly probes; confirm withdrawal and exceptions.'));
   later.push(measure('tses_post','TSES Post'),measure('urp_ir','URP-IR'),measure('teacher_interview','Teacher interview'));
-  later.push(evidence(map,key,'closeout_review','Review closeout','Closeout',false,'Final closeout is an investigator decision, not a checklist toggle.'));
+  later.push(evidence(map,key,'closeout_review','Review closeout','Closeout',false,'Review data and measures before closing the case.'));
  }
  const active=!['withdrawn','complete'].includes(phase);
  return {c,ref,plan,phase,active,all,later,followup,formalDone:prepDone,formalTotal:formal.length,manualDone:manual.filter(x=>x.done).length,manualTotal:manual.length,baselineReady:baseline.ready,preparationReview:baseline.ready&&formal.every(x=>x.done)&&manual.every(x=>x.done)};
@@ -168,7 +168,7 @@ export function preparationBoard(state,evidence,today=evidence?.today||dateKey()
  for(const t of manual){
   const beforeIntervention=['Configure Weekly Teacher Report personalization in Qualtrics','Complete final Weekly Teacher Report email QA before launch'].includes(t.title);
   const deferred=beforeIntervention&&!t.due_date&&!reports.some(r=>r.phase==='intervention'&&(!t.caseId||r.c.id===t.caseId));
-  queue.push({key:'manual:'+t.id,scope:t.caseId?'case':'study',scopeKey:t.caseId||'study',owner:t.owner,label:t.title||'Research task',group:'Saved task',stage:t.caseId?'history':'overview',help:deferred?'Intervention preparation, not a baseline prerequisite. Existing weekly survey setup instructions need review for individualized survey links.':'Original research task record.',kind:'manual',caseId:t.caseId,due:t.due_date||null,bucket:deferred?'upcoming':t.due_date?t.due_date<=today?'due':'upcoming':'next',event:null});
+  queue.push({key:'manual:'+t.id,scope:t.caseId?'case':'study',scopeKey:t.caseId||'study',owner:t.owner,label:t.title||'Research task',group:'Saved task',stage:t.caseId?'history':'overview',help:deferred?'Before intervention: verify individualized survey links.':'Original research task record.',kind:'manual',caseId:t.caseId,due:t.due_date||null,bucket:deferred?'upcoming':t.due_date?t.due_date<=today?'due':'upcoming':'next',event:null});
  }
  const order={due:0,next:1,upcoming:2,waiting:3};
  queue.sort((a,b)=>order[a.bucket]-order[b.bucket]||String(a.due||'9999').localeCompare(String(b.due||'9999'))||a.owner.localeCompare(b.owner)||a.label.localeCompare(b.label));
