@@ -1,0 +1,180 @@
+// Real headless Chromium, actual checked-out application pages, fictional transport.
+// No remote app, no production account, no database or email credentials.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {resolve,extname,sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {TABLES} from '../research-admin/analysis-export-sources.mjs';
+const {chromium}=await import(pathToFileURL(process.env.MR_PLAYWRIGHT_MODULE).href);
+const root=process.cwd(),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.mp3':'audio/mpeg'};
+const server=http.createServer(async(req,res)=>{
+ try{
+  let p=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
+  if(!p.startsWith(root+sep)&&p!==root)throw Error('path');
+  if((await stat(p)).isDirectory())p=resolve(p,'index.html');
+  res.writeHead(200,{'Content-Type':types[extname(p)]||'application/octet-stream','Cache-Control':'no-store'});res.end(await readFile(p));
+ }catch{res.writeHead(404);res.end('Not found');}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true,executablePath:process.env.MR_CHROME_PATH,args:['--no-sandbox']});
+const u=n=>'5f1c8000-0000-4000-8000-'+String(n).padStart(12,'0');
+const caseId=u(1),participantId=u(2),observerId=u(3),userId=u(4);
+const marker='FICTIONAL-PRIVATE-BROWSER-MARKER-NOT-FOR-EXPORT';
+const caseRow={id:caseId,study_id:'MR-FICTIONAL-BROWSER',case_code:'CASE-FICTIONAL-BROWSER',student_alias:marker,is_test:false,archived_at:null,current_phase:'baseline',protocol:{stagger_position:1,planned_baseline_observations:6},phase_history:[{id:u(5),phase:'baseline',effective_date:'2026-11-16',recorded_at:'2026-11-16T15:00:00Z'}],checklist:[],measures:[],tasks:[],study_events:[],prepared_content:{},active_fidelity_target_count:1};
+const observations=[
+ {id:u(6),case_id:caseId,phase:'baseline',observation_date:'2026-11-17',session_number:1,summary_revision_id:u(7),summary_revision_number:1,teacher_fidelity_percent:60,student_target_behavior_percent:0},
+ {id:u(8),case_id:caseId,phase:'intervention',observation_date:'2026-11-18',session_number:1,summary_revision_id:u(9),summary_revision_number:1,teacher_fidelity_percent:90,student_target_behavior_percent:10}
+];
+const slots=[
+ {id:u(10),tier:1,teacher_initials:'AA',observation_date:'2027-01-05',planned_start:'13:15',planned_end:'13:45',school:'Fictional Academy',phase:'baseline',purpose:'initial probe',ioa_target:true,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null},
+ {id:u(11),tier:2,teacher_initials:'BB',observation_date:'2027-01-05',planned_start:'14:00',planned_end:'14:30',school:'Fictional Academy',phase:'baseline',purpose:'initial probe',ioa_target:true,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null},
+ {id:u(12),tier:3,teacher_initials:'CC',observation_date:'2027-01-06',planned_start:'09:30',planned_end:'10:00',school:'Fictional Academy',phase:'baseline',purpose:'held',ioa_target:true,status:'hold',state:'held',claimed_by:null,time_confirmed:false,superseded_at:null,live_slot_id:null}
+];
+const data={
+ tables:{...Object.fromEntries(TABLES.map(t=>[t.table,[]])),
+  profiles:[{id:userId,role:'research_admin',active:true}],
+  research_observers:[{id:observerId,display_name:'Fictional Observer',observer_code:'OBS-FICTIONAL',observer_type:'primary_researcher',active:true,status:'qualified'}],
+  research_observer_accounts:[{observer_id:observerId,auth_user_id:userId,active:true}],
+  research_observer_clearance:[{observer_id:observerId,clearance_status:'cleared'}],
+  research_classroom_observations:observations.map(o=>({...o,target_routine_snapshot:marker})),
+  research_classroom_observation_summary_revisions:observations.map(o=>({id:o.summary_revision_id,observation_id:o.id,revision_number:1,teacher_fidelity_percent:o.teacher_fidelity_percent,student_target_behavior_percent:o.student_target_behavior_percent,recorded_at:o.observation_date+'T19:00:00Z'})),
+  research_spring_planner_slots:slots,
+  research_spring_planner_members:[],research_spring_disruptions:[],research_spring_observer_notices:[],
+  research_case_observation_schedule:[],observer_training_attempts:[],observer_training_feedback:[],observer_training_questions:[]
+ },
+ cases:[caseRow],observations,slots,caseId,participantId,observerId,userId
+};
+function installFixture({mode,data}){
+ const fixture=structuredClone(data);window.__mrFixtureCalls=[];
+ let signedIn=mode!=='signedout',callbacks=[];
+ if(mode==='volunteer'||mode==='denied'){
+  fixture.tables.profiles[0].role='observer';
+  fixture.tables.research_observers[0].observer_type='trained_observer';
+ }
+ const record=(name,args)=>window.__mrFixtureCalls.push({name,args:structuredClone(args||{})});
+ const ok=data=>({data:structuredClone(data),error:null});
+ const bad=message=>({data:null,error:{message}});
+ const query=table=>{
+  let filters=[],orders=[],limit=null,range=null,columns='*';
+  const q={
+   select(c){columns=c||'*';return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},
+   in(k,v){filters.push(r=>v.includes(r[k]));return q;},
+   gte(k,v){filters.push(r=>r[k]>=v);return q;},lte(k,v){filters.push(r=>r[k]<=v);return q;},
+   not(k,op,v){if(op!=='is')throw Error('Unexpected fixture filter '+op);filters.push(r=>r[k]!==v&&r[k]!==undefined);return q;},
+   order(k,opts={}){orders.push([k,opts.ascending!==false]);return q;},limit(n){limit=n;return q;},
+   range(a,b){range=[a,b];return q;},maybeSingle(){return run(true);},single(){return run(true);},
+   then(a,b){return run(false).then(a,b);}
+  };
+  async function run(single){
+   if(!signedIn)return bad('Signed out');
+   if(!Object.hasOwn(fixture.tables,table)){record('UNEXPECTED TABLE '+table);return bad('Unknown fixture table');}
+   let rows=fixture.tables[table].filter(r=>filters.every(f=>f(r)));
+   rows.sort((a,b)=>{for(const [k,asc] of orders){const cmp=String(a[k]??'').localeCompare(String(b[k]??''));if(cmp)return asc?cmp:-cmp;}return 0;});
+   const count=rows.length;if(range)rows=rows.slice(range[0],range[1]+1);if(limit!==null)rows=rows.slice(0,limit);
+   // Preserve private fixture markers deliberately: the export code must still exclude them.
+   if(columns!=='*')rows=rows.map(r=>Object.fromEntries(columns.split(',').map(k=>[k,r[k]])));
+   return {...ok(single?rows[0]||null:rows),count};
+  }
+  return q;
+ };
+ const session=()=>signedIn?{user:{id:fixture.userId,email:'fixture@example.invalid'}}:null;
+ const client={
+  auth:{getSession:async()=>ok({session:session()}),onAuthStateChange(cb){callbacks.push(cb);return {data:{subscription:{unsubscribe(){}}}};},signOut:async()=>{signedIn=false;for(const cb of callbacks)cb('SIGNED_OUT',null);return {error:null};}},
+  from:query,
+  rpc:async(name,args={})=>{
+   record(name,args);
+   if(!signedIn)return bad('Signed out');
+   switch(name){
+    case 'is_research_admin':return ok(mode==='admin'||mode==='researcher');
+    case 'research_admin_intakes':return ok([]);
+    case 'research_admin_ensure_weekly_qualtrics_study_task':return ok(true);
+    case 'research_admin_operations_dashboard':return ok({cases:fixture.cases,study_wide_tasks:[]});
+    case 'research_admin_observation_dashboard':return ok({observations:fixture.observations,setups:[],observers:fixture.tables.research_observers,by_dyad:[],coverage:[],training_events:[]});
+    case 'research_admin_test_case_ids':return ok([]);
+    case 'research_admin_preparation_dashboard':return ok({today:'2027-01-05',plan_targets:[],real_cases:[],events:[]});
+    case 'research_admin_observer_training_dashboard':return ok([]);
+    case 'research_admin_spring_ioa_progress':return ok([]);
+    case 'research_admin_delivery_reliability_dashboard':return ok({reviewers:[],assignments:[],candidates:[]});
+    case 'research_admin_teacher_measures_dashboard':return ok({cases:fixture.cases.map(c=>({case_id:c.id,study_id:c.study_id,archived:false,phase_history:c.phase_history,measures:[],weeks:[]})),responses:[]});
+    case 'research_admin_procedural_fidelity_dashboard':return ok({participant_id:fixture.participantId,case_id:fixture.caseId,history:[],components:[]});
+    case 'research_admin_weekly_checkins':return ok([]);
+    case 'research_observer_spring_notices':return ok([]);
+    case 'research_observer_delivery_tasks':return ok({authorized:false,tasks:[]});
+    case 'research_spring_signup_list':return ok({allowed:mode==='volunteer',slots:mode==='volunteer'?fixture.tables.research_spring_planner_slots.filter(s=>s.status==='open'):[]});
+    case 'research_spring_signup_change':
+     if(mode!=='volunteer'||args.action!=='request'||args.target_ids?.length!==2)return bad('Unexpected reservation request');
+     for(const s of fixture.tables.research_spring_planner_slots)if(args.target_ids.includes(s.id)){s.state='requested';s.claim_status='requested';s.claimed_by=fixture.observerId;}
+     return ok(true);
+    default:record('UNEXPECTED RPC '+name);return bad('Unknown fixture RPC '+name);
+   }
+  }
+ };
+ window.supabase={createClient(){return client;}};
+ window.__mrFixtureExpire=()=>{signedIn=false;for(const cb of callbacks)cb('SIGNED_OUT',null);};
+}
+const errors=[];
+async function pageFor(mode,viewport={width:1440,height:1000}){
+ const ctx=await browser.newContext({viewport,acceptDownloads:true,timezoneId:'America/Denver',serviceWorkers:'block'});
+ await ctx.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin===origin)return route.continue();
+  if(/(^|\.)jsdelivr\.net$|(^|\.)unpkg\.com$/.test(url.hostname)&&url.pathname.includes('supabase-js'))return route.fulfill({contentType:'text/javascript',body:'/* Supabase fixture injected before startup. */'});
+  return route.abort();
+ });
+ await ctx.addInitScript(installFixture,{mode,data});
+ const page=await ctx.newPage();await page.clock.setFixedTime(new Date('2027-01-05T16:00:00Z'));
+ page.on('pageerror',err=>errors.push(mode+': '+err.message));
+ page.on('dialog',dialog=>dialog.accept());
+ return {ctx,page};
+}
+const visible=async(p,s)=>p.locator(s).waitFor({state:'visible',timeout:12000});
+const textHas=async(p,s,value)=>p.waitForFunction(({s,value})=>document.querySelector(s)?.textContent.includes(value),{s,value},{timeout:12000});
+const nav=async(p,id)=>{await p.locator('#rw-nav [data-rw-nav="'+id+'"]').click();await visible(p,'[data-rw-page="'+id+'"]');assert.equal(await p.locator('[data-rw-page]:visible').count(),1);};
+const unknown=async p=>assert.deepEqual(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name.startsWith('UNEXPECTED'))),[]);
+try{
+ const {ctx,page:p}=await pageFor('admin');
+ await p.goto(origin+'/research-admin/');await visible(p,'#home-view');await visible(p,'#rw-sidebar');
+ assert.equal(await p.locator('#rw-nav a[data-rw-nav]').count(),9);
+ await nav(p,'participants');await textHas(p,'#rw-participant-list','MR-FICTIONAL-BROWSER');
+ await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Fictional Academy');
+ await p.locator('#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]').click();
+ await visible(p,'#spring-planner-admin dialog[open]');await p.locator('#spring-planner-admin dialog [data-act="close"]').click();
+ await nav(p,'research-data');await textHas(p,'#rw-outcome-view','record needs review before plotting');
+ assert.equal(await p.locator('#rw-outcome-view svg circle').count(),1);
+ await p.locator('[data-rw-outcome="student"]').click();await textHas(p,'#rw-outcome-view','Student target behavior');
+ assert.equal(await p.locator('#rw-outcome-view svg circle').count(),1);
+ await nav(p,'teacher-measures');await visible(p,'#rw-teacher-measures');
+ await nav(p,'study-integrity');await textHas(p,'#rw-integrity','Formal classroom IOA');
+ await nav(p,'observer-team');await nav(p,'game-studio');await nav(p,'data-exports');
+ assert.equal(await p.locator('[data-ax-capture]').isDisabled(),true);
+ await p.locator('[data-ax-storage]').check();await p.locator('[data-ax-capture]').click();await visible(p,'[data-ax-download]');
+ const downloadP=p.waitForEvent('download');await p.locator('[data-ax-download]').click();const download=await downloadP;
+ const bytes=await readFile(await download.path());
+ assert.equal(bytes.subarray(0,2).toString(),'PK');assert.ok(bytes.includes(Buffer.from('observation_outcomes.csv')));assert.ok(bytes.includes(Buffer.from('MR-FICTIONAL-BROWSER')));assert.ok(!bytes.includes(Buffer.from(marker)));
+ await unknown(p);
+ await p.locator('#sign-out').click();await visible(p,'#login-view');assert.equal(await p.locator('#rw-analysis-package').textContent(),'');await ctx.close();
+ console.log('Desktop admin: nine routes, phase-aware graphs, real ZIP download, sign-out cleanup passed.');
+
+ const mobile=await pageFor('admin',{width:390,height:844});await mobile.page.goto(origin+'/research-admin/');await visible(mobile.page,'#rw-mobile-nav');await mobile.page.locator('#rw-mobile-nav').selectOption('calendar');await textHas(mobile.page,'#spring-planner-admin','Fictional Academy');await visible(mobile.page,'#spring-planner-admin .mrp-mobile-agenda');await unknown(mobile.page);await mobile.ctx.close();
+ console.log('Mobile admin: page selector and calendar agenda passed.');
+
+ const researcher=await pageFor('researcher');await researcher.page.goto(origin+'/observer/');await visible(researcher.page,'#portal-view');await textHas(researcher.page,'#spring-planner-observer','Reservations are disabled in preview.');
+ await researcher.page.locator('#spring-planner-observer .mrp-day-events [data-id="'+slots[0].id+'"]').click();await visible(researcher.page,'#spring-planner-observer dialog[open]');
+ assert.equal(await researcher.page.locator('#spring-planner-observer dialog [data-act^="request"]').count(),0);await researcher.page.locator('#spring-planner-observer dialog [data-act="close"]').click();
+ await researcher.page.evaluate(()=>window.__mrFixtureExpire());await visible(researcher.page,'#login-view');assert.equal(await researcher.page.locator('#spring-planner-observer').textContent(),'');assert.equal(await researcher.page.locator('#observer-name').textContent(),'');await unknown(researcher.page);await researcher.ctx.close();
+ console.log('Researcher observer portal: read-only calendar preview and expired-session cleanup passed.');
+
+ const volunteer=await pageFor('volunteer',{width:390,height:844});await volunteer.page.goto(origin+'/observer/');await visible(volunteer.page,'#portal-view');await textHas(volunteer.page,'#spring-planner-observer','Fictional Academy');
+ await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda [data-id="'+slots[0].id+'"]').click();await visible(volunteer.page,'#spring-planner-observer dialog[open]');
+ await volunteer.page.locator('#spring-planner-observer dialog [data-act="request-pair"]').click();await textHas(volunteer.page,'#spring-planner-observer','Sign-up request sent');
+ const calls=await volunteer.page.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_spring_signup_change'));assert.equal(calls.length,1);assert.deepEqual([...calls[0].args.target_ids].sort(),[slots[0].id,slots[1].id].sort());
+ assert.equal(await volunteer.page.locator('#spring-planner-observer [data-id="'+slots[2].id+'"]').count(),0);
+ await volunteer.page.locator('#sign-out').click();await visible(volunteer.page,'#login-view');assert.equal(await volunteer.page.locator('#spring-planner-observer').textContent(),'');await unknown(volunteer.page);await volunteer.ctx.close();
+ console.log('Mobile volunteer: paired sign-up, held-slot exclusion and sign-out cleanup passed.');
+
+ const denied=await pageFor('denied');await denied.page.goto(origin+'/research-admin/');await visible(denied.page,'#unauthorized-view');assert.equal(await denied.page.locator('#home-view').isVisible(),false);await unknown(denied.page);await denied.ctx.close();
+ assert.deepEqual(errors,[]);
+ console.log('Unauthorized admin rejected. No uncaught application errors.');
+}finally{await browser.close();await new Promise(r=>server.close(r));}

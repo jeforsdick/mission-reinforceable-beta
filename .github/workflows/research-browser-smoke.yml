@@ -1,0 +1,28 @@
+name: Research workspace browser smoke
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research-browser-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated browser test dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          npm install --prefix "$RUNNER_TEMP/mr-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.56.1
+          echo "MR_PLAYWRIGHT_MODULE=$RUNNER_TEMP/mr-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+          echo "MR_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Exercise actual researcher and observer browser pages using isolated fictional records
+        run: node scripts/research-browser-smoke.mjs
