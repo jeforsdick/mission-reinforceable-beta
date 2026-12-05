@@ -1,12 +1,12 @@
 import {researchCases,participantLabel} from './research-workspace-model.mjs?v=20261205-dyads1';
-import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-checklist1';
+import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-checklist2';
 import { accountState, antecedentContext, readinessForCase } from './admin-model.mjs';
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
 import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-dyads1';
 import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-dyads1';
-import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-checklist1';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-checklist2';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';

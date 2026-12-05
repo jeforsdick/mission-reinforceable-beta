@@ -1,5 +1,5 @@
 // Compact dyad checklist. Buttons lead to the actual record or existing follow-up editor.
-import {buildDyadChecklists} from './dyad-checklist-model.mjs?v=20261205-checklist1';
+import {buildDyadChecklists} from './dyad-checklist-model.mjs?v=20261205-checklist2';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=t=>[t.scope,t.scopeKey,t.key].join('|');
 const fmt=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'';
@@ -7,15 +7,18 @@ const nav=(page,label)=>'<a class="dc-action" href="#'+e(page)+'" data-rw-nav="'
 function row(item,card){
  const task=item.task;
  let action='';
- if(card.actual&&item.stage){
-  const edit=item.done?'Review':item.tab==='game-creation'?'Open game':item.date?'Review':'Open';
+ if(!card.actual&&item.key==='study_record')action=nav('intake-queue-section','Intake');
+ else if(card.actual&&item.stage){
+  const edit=item.done?'Review':item.tab==='game-creation'?'Open game':item.formal?'Record':'Open';
   action='<button type="button" class="dc-action" data-rw-case="'+e(card.record.c.id)+'" data-rw-tab="'+e(item.tab)+'" data-rw-stage="'+e(item.stage)+'"'+(item.focus?' data-rw-focus="'+e(item.focus)+'"':'')+'>'+edit+'</button>';
  }else if(task){
   action='<button type="button" class="dc-action" data-prep-edit="'+e(id(task))+'">'+(item.done?'Update':item.key===task.key||['contact','eligibility','observation_time'].includes(item.key)?'Update':'Follow-up')+'</button>';
  }else if(item.page&&!card.actual&&item.key==='study_record')action=nav(item.page,'Intake');
  const mark=item.done?'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8l3 3 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>':'';
- const meta=[item.date?fmt(item.date):item.status,item.detail].filter(Boolean).join(' · ');
- return '<li class="dc-row'+(item.done?' dc-done':'')+'"><span class="dc-check" role="img" aria-label="'+(item.done?'Complete':'Not complete')+'">'+mark+'</span><div class="dc-label"><strong>'+e(item.label)+'</strong><small>'+e(meta)+'</small></div>'+action+'</li>';
+ const meta=[item.status==='N/A'?'N/A':null,item.date?fmt(item.date):item.status,item.detail].filter(Boolean).join(' · ');
+ const label='<strong>'+e(item.label)+'</strong><small>'+e(meta)+'</small>';
+ const body=item.children?'<details class="dc-sublist"><summary>'+label+'</summary><ul>'+item.children.map(x=>row(x,card)).join('')+'</ul></details>':label;
+ return '<li class="dc-row'+(item.done?' dc-done':'')+'" data-dc-key="'+e(item.key)+'"><span class="dc-check" role="img" aria-label="'+(item.done?'Complete':'Not complete')+'">'+mark+'</span><div class="dc-label">'+body+'</div>'+action+'</li>';
 }
 function cardMarkup(card,open){
  const header=card.title;

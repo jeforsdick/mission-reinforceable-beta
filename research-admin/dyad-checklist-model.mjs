@@ -5,7 +5,7 @@ import {WORKING_PROTOCOL as P,PHASE_LABELS,finalizedRows,participantLabel,dyadLa
 import {validStudyDate,phaseEpisodes,phaseOnDate} from './research-timing.mjs';
 const logged=(tasks,key)=>tasks?.find(t=>t.key===key)||null;
 const valid=(d,today)=>validStudyDate(d)&&d<=today;
-const milestone=(key,label,{done=false,status=null,date=null,task=null,stage=null,tab='operations',page=null,detail='',focus=null}={})=>({key,label,done:!!done,status:status||(done?'Complete':'Not complete'),date,task,stage,tab,page,detail,focus});
+const milestone=(key,label,{done=false,status=null,date=null,task=null,stage=null,tab='operations',page=null,detail='',focus=null,formal=false,children=null}={})=>({key,label,done:!!done,status:status||(done?'Complete':'Not complete'),date,task,stage,tab,page,detail,focus,formal,children});
 export function dyadChecklist({prospect=null,record=null,state={},today}){
  const c=record?.c,plan=prospect?.plan,protocol=c?.protocol||{},phase=c?.current_phase||'prebaseline';
  const checklist=currentByKey(c?.checklist||[]),measures=currentByKey(c?.measures||[],'measure_key');
@@ -26,7 +26,7 @@ export function dyadChecklist({prospect=null,record=null,state={},today}){
   const review=(row?.status==='complete'||na)&&!done;
   const task=!actual&&followup?logged(pTasks,followup):null;
   const status=na&&done?'N/A':review?'Review date':done?'Complete':row?.status==='declined'?'Declined':row?.status==='not_applicable'?'N/A recorded':!actual&&task?.done?'Follow-up logged':!actual&&task?.status==='waiting'?'Waiting':'Not recorded';
-  return milestone(key,label,{done,date:done?date:null,status,task,...linkedAction(stage,focus||key),page:!actual&&!task?'intake-queue-section':null,detail:task?.due&&!done?'Follow up '+task.due:''});
+  return milestone(key,label,{done,date:done?date:null,status,formal:true,task,...linkedAction(stage,focus||key),page:!actual&&!task?'intake-queue-section':null,detail:task?.due&&!done?'Follow up '+task.due:''});
  };
  const derived=(key,label,done,stage='setup',extra={})=>milestone(key,label,{done,...linkedAction(stage,extra.focus||key,extra.tab||'operations'),...extra});
  const ready=key=>logged(rTasks,key)?.done===true;
@@ -78,16 +78,34 @@ export function dyadChecklist({prospect=null,record=null,state={},today}){
   phaseRow('intervention_start','Review baseline / start intervention','intervention')
  ];
  const post=[
-  phaseRow('withdraw_mr','Withdraw MR / begin maintenance','maintenance','maintenance'),
+  phaseRow('withdraw_mr','Withdraw MR / begin maintenance','maintenance','overview'),
   original('tses_post','TSES Post',{measure:true,stage:'measures'}),
   original('urp_ir','URP-IR',{measure:true,stage:'measures'}),
   original('teacher_interview','Teacher interview',{measure:true,stage:'measures'}),
   derived('maintenance_probes','Maintenance observations',maintenance>=P.maintenanceWeeks.length,'maintenance',{detail:maintenance+' / '+P.maintenanceWeeks.length,focus:null}),
-  phaseRow('closeout','Review and close case','complete','closeout')
+  phaseRow('closeout','Review and close case','complete','overview')
  ];
  // A prospective follow-up is never proof of consent, assent, or survey completion.
  // Closed/withdrawn cases retain recorded outcomes; no completion inferred from phase alone.
- const groups=[{title:'Enrollment',items:enrollment},{title:'Before baseline',items:before},{title:'Baseline & intervention',items:intervention},{title:'Follow-up & closeout',items:post}];
+ const pick=(items,keys)=>keys.map(k=>items.find(t=>t.key===k));
+ const combine=(key,label,children)=>milestone(key,label,{done:children.every(t=>t.done),status:children.filter(t=>t.done).length+' / '+children.length+' complete',children});
+ const groups=[
+  {title:'Enrollment',items:enrollment},
+  {title:'Before baseline',items:[
+   ...pick(before,['bsp_technical_review','safety_screen']),
+   combine('measurement_setup','Observation setup',pick(before,['target_routine_finalized','target_behavior_definition','observation_setup','observation_time'])),
+   combine('fidelity_ready','Fidelity checklist ready',pick(before,['fidelity_checklist_finalized','fidelity_checklist_second_review','active_fidelity_targets'])),
+   combine('observers_ready','Observers ready',pick(before,['observer_readiness','observer_preparation'])),
+   combine('baseline_logistics','Baseline logistics',pick(before,['stagger','condition','coaching'])),
+   ...pick(before,['baseline_orientation'])
+  ]},
+  {title:'Baseline & intervention',items:[
+   ...pick(intervention,['baseline_start','baseline_minimum','game_created','resource_map']),
+   combine('game_review','Game reviewed and tested',pick(intervention,['behavior_review','privacy_review','qa_preview'])),
+   ...pick(intervention,['teacher_account','intervention_orientation','intervention_start'])
+  ]},
+  {title:'Follow-up & closeout',items:post}
+ ];
  const items=groups.flatMap(g=>g.items),done=items.filter(t=>t.done).length;
  return {key:plan?.scope_key||c?.id||('unassigned-'+position),position,prospect,record,actual,phase,groups,done,total:items.length,title:prospect?.owner||(c?participantLabel(c,state):'Unassigned dyad'),school:plan?.school||'',status:actual?(PHASE_LABELS[phase]||phase):prospect?.held?'On hold':'Prospective',next:items.find(t=>!t.done&&!['Closed'].includes(t.status))?.label||'Complete'};
 }

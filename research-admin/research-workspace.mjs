@@ -1,5 +1,5 @@
 import {mountAnalysisExport} from './analysis-export-ui.mjs?v=20261205-copy2';
-import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-checklist1';
+import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-checklist2';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-copy2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261205-copy2';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-dyads1';

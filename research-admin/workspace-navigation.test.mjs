@@ -60,7 +60,7 @@ function openCase(caseId){const el={dataset:{rwCase:caseId,rwTab:'operations',rw
 renderResearchWorkspace(state);await flush();
 assert.deepEqual(calls,['research_admin_preparation_dashboard']);
 assert.equal(pageNodes.filter(p=>!p.hidden).length,1);
-assert.match(node('rw-preparation-glance').innerHTML,/prospective dyads/);
+assert.match(node('rw-preparation-glance').innerHTML,/No dyads recorded/);
 assert.match(node('rw-integrity-glance').innerHTML,/Open Study Integrity to check protocol and data quality/);
 nav('participants');await flush();
 assert.equal(calls.length,1);
