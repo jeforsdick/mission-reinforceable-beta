@@ -21,3 +21,14 @@
 /* Preserve status colors: priority is purple; confirmed/completed are green; requests are amber; disruption is red. */
 .mrp-button:hover{border-color:var(--mr-research-purple-dark)}
 .mrp-event:focus-visible{outline-color:var(--mr-research-focus)}
+
+/* Phase colors are independent of reservation status. Text retains the status and priority on desktop and mobile. */
+.mrp-event.mrp-phase-baseline,.mrp-legend-dot.mrp-legend-baseline{background:#eee7f6;border-color:#cbb7e1;border-left-color:#8350b4;color:#49336a}
+.mrp-event.mrp-phase-intervention,.mrp-legend-dot.mrp-legend-intervention{background:#e0f2e6;border-color:#9fcfaf;border-left-color:#38875b;color:#22583e}
+.mrp-event.mrp-phase-maintenance,.mrp-legend-dot.mrp-legend-maintenance{background:#e2edfb;border-color:#afc9ed;border-left-color:#3977bf;color:#234f83}
+.mrp-event.mrp-priority{outline:1px solid currentColor;outline-offset:-2px}
+.mrp-event.mrp-priority:focus-visible{outline:3px solid var(--mr-research-focus);outline-offset:2px}
+.mrp-event[class*="mrp-phase-"] .mrp-event-status{color:inherit}
+.mrp-event.mrp-event-hold,.mrp-event.mrp-event-filled,.mrp-event.mrp-event-cancelled,.mrp-event.mrp-event-replaced,.mrp-event.mrp-event-reviewed_skip{opacity:.72}
+.mrp-event.mrp-event-needs_reschedule .mrp-event-status,.mrp-event.mrp-event-cancelled .mrp-event-status{color:#8c3528;font-weight:800}
+.mrp-legend-dot.mrp-legend-priority{background:#fff;border:2px solid #536174}

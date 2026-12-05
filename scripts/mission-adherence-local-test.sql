@@ -16,12 +16,12 @@ begin
  -- Jan 14/15/19/20 are instructional days; weekend and Jan 18 are excluded.
  insert into public.participant_study_day_status_tokens(token_hash,participant_id,case_id,study_date,reason,expires_at)
  values(repeat('a',64),p,c,date '2027-01-15','teacher_unavailable',now()+interval '1 day') returning id into t;
- insert into public.participant_study_day_status_events(participant_id,case_id,study_date,reason,source,token_id,recorded_by_type)
- values(p,c,date '2027-01-15','teacher_unavailable','daily_email',t,'teacher_link');
+ insert into public.participant_study_day_status_events(participant_id,case_id,study_date,reason,source,token_id,recorded_by_type,recorded_at)
+ values(p,c,date '2027-01-15','teacher_unavailable','daily_email',t,'teacher_link',now()-interval '1 minute');
  insert into public.participant_study_day_status_tokens(token_hash,participant_id,case_id,study_date,reason,expires_at)
  values(repeat('b',64),p,c,date '2027-01-19','student_absent',now()+interval '1 day') returning id into t;
- insert into public.participant_study_day_status_events(participant_id,case_id,study_date,reason,source,token_id,recorded_by_type)
- values(p,c,date '2027-01-19','student_absent','daily_email',t,'teacher_link');
+ insert into public.participant_study_day_status_events(participant_id,case_id,study_date,reason,source,token_id,recorded_by_type,recorded_at)
+ values(p,c,date '2027-01-19','student_absent','daily_email',t,'teacher_link',now()-interval '1 minute');
  insert into public.game_sessions(participant_id,case_id,mode,mission_id,started_at,ended_at,status,qa_mode) values
  (p,c,'daily','fixture-a','2027-01-14 16:00:00+00','2027-01-14 16:05:00+00','completed',false),
  (p,c,'daily','fixture-duplicate','2027-01-14 17:00:00+00','2027-01-14 17:05:00+00','completed',false),

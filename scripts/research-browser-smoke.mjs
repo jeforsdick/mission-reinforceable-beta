@@ -29,8 +29,9 @@ const observations=[
 ];
 const slots=[
  {id:u(10),tier:1,teacher_initials:'AA',observation_date:'2027-01-05',planned_start:'13:15',planned_end:'13:45',school:'Fictional Academy',phase:'baseline',purpose:'initial probe',ioa_target:true,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null},
- {id:u(11),tier:2,teacher_initials:'BB',observation_date:'2027-01-05',planned_start:'14:00',planned_end:'14:30',school:'Fictional Academy',phase:'baseline',purpose:'initial probe',ioa_target:true,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null},
- {id:u(12),tier:3,teacher_initials:'CC',observation_date:'2027-01-06',planned_start:'09:30',planned_end:'10:00',school:'Fictional Academy',phase:'baseline',purpose:'held',ioa_target:true,status:'hold',state:'held',claimed_by:null,time_confirmed:false,superseded_at:null,live_slot_id:null}
+ {id:u(11),tier:2,teacher_initials:'BB',observation_date:'2027-01-05',planned_start:'14:00',planned_end:'14:30',school:'Fictional Academy',phase:'intervention',purpose:'intervention observation',ioa_target:false,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null},
+ {id:u(12),tier:3,teacher_initials:'CC',observation_date:'2027-01-06',planned_start:'09:30',planned_end:'10:00',school:'Fictional Academy',phase:'baseline',purpose:'held',ioa_target:true,status:'hold',state:'held',claimed_by:null,time_confirmed:false,superseded_at:null,live_slot_id:null},
+ {id:u(90),tier:4,teacher_initials:'DD',observation_date:'2027-01-07',planned_start:'09:30',planned_end:'10:00',school:'Fictional Academy',phase:'maintenance',purpose:'maintenance probe',ioa_target:false,status:'open',state:'available',claimed_by:null,time_confirmed:true,superseded_at:null,live_slot_id:null}
 ];
 const data={
  tables:{...Object.fromEntries(TABLES.map(t=>[t.table,[]])),
@@ -227,7 +228,10 @@ try{
  assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>/record_preparation_event|record_checklist_status|record_measure|record_phase|start_intervention/.test(x.name)).length),0);
  console.log('Five dyad checklists: one-click check, uncheck, refresh persistence, and no official record mutations passed.');
  await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Dyad 1');await textHas(p,'#spring-planner-admin','Fictional Academy');
- assert.equal(await p.locator('#spring-planner-admin .mrp-event.mrp-priority').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(238, 231, 246)');
+ for(const [phase,color] of [['baseline','rgb(238, 231, 246)'],['intervention','rgb(224, 242, 230)'],['maintenance','rgb(226, 237, 251)']]){
+  assert.equal(await p.locator('#spring-planner-admin .mrp-day-events .mrp-phase-'+phase).first().evaluate(el=>getComputedStyle(el).backgroundColor),color);
+ }
+ await textHas(p,'#spring-planner-admin .mrp-legend','Maintenance');
 
  await p.locator('#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]').click();
  await visible(p,'#spring-planner-admin dialog[open]');await p.locator('#spring-planner-admin dialog [data-act="close"]').click();
@@ -259,6 +263,7 @@ try{
  const volunteer=await pageFor('volunteer',{width:390,height:844});await volunteer.page.goto(origin+'/observer/');await visible(volunteer.page,'#portal-view');await textHas(volunteer.page,'#spring-planner-observer','Fictional Academy');
  await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda [data-id="'+slots[0].id+'"]').click();await visible(volunteer.page,'#spring-planner-observer dialog[open]');
  await volunteer.page.locator('#spring-planner-observer dialog [data-act="request-pair"]').click();await textHas(volunteer.page,'#spring-planner-observer','Sign-up request sent');
+ assert.equal(await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda .mrp-phase-intervention').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 242, 230)');
  const calls=await volunteer.page.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_spring_signup_change'));assert.equal(calls.length,1);assert.deepEqual([...calls[0].args.target_ids].sort(),[slots[0].id,slots[1].id].sort());
  assert.equal(await volunteer.page.locator('#spring-planner-observer [data-id="'+slots[2].id+'"]').count(),0);
  await volunteer.page.locator('#sign-out').click();await visible(volunteer.page,'#login-view');assert.equal(await volunteer.page.locator('#spring-planner-observer').textContent(),'');await unknown(volunteer.page);await volunteer.ctx.close();
