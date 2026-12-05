@@ -1,6 +1,7 @@
 // Authenticated Research Admin follow-up board. All mutations require an explicit reviewed action.
 import {preparationBoard,casePreparation,latestEvents} from './preparation-model.mjs?v=20261204-prep-1';
-import {dyadChecklistMarkup,dyadGlanceMarkup} from './dyad-checklist-ui.mjs?v=20261205-checklist2';
+import {dyadChecklistMarkup,dyadGlanceMarkup,trackerCards} from './dyad-checklist-ui.mjs?v=20261205-checkbox1';
+import {saveTrackerCheck} from './dyad-tracker-storage.mjs?v=20261205-checkbox1';
 import {participantLabel} from './research-workspace-model.mjs';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const formatDate=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'No date set';
@@ -48,7 +49,7 @@ function updateDue(form){
 }
 async function rpc(client,name,args={}){const r=await client.rpc(name,args);if(r.error)throw Error(r.error.message||'Preparation evidence unavailable');return r.data;}
 function taskList(report){return [...report.study,...report.prospects.flatMap(p=>p.tasks),...report.reports.flatMap(r=>[...r.all,...r.later])];}
-function attachControls(root,state,{active,readTasks,readToday,refresh,onFilter}){
+function attachControls(root,state,{active,readTasks,readToday,refresh,onFilter,onCheck}){
  let editing=null,busy=false;
  root.onclick=ev=>{
   if(!active()||busy)return;
@@ -60,6 +61,7 @@ function attachControls(root,state,{active,readTasks,readToday,refresh,onFilter}
  };
  root.onchange=ev=>{
   if(!active()||busy)return;
+  if(ev.target.matches('[data-dyad-check]')){onCheck?.(ev.target);return;}
   if(ev.target.matches('[data-prep-filter]'))onFilter?.(ev.target.value);
   else if(ev.target.matches('[name=status]')&&ev.target.closest('[data-prep-form]'))updateDue(ev.target.form);
  };
@@ -79,7 +81,7 @@ function attachControls(root,state,{active,readTasks,readToday,refresh,onFilter}
 }
 export function mountPreparationBoard(root,glance,state){
  if(!root)return;
- const token=Symbol();root._prepToken=token;let report=null,openKeys=null;
+ const token=Symbol();root._prepToken=token;let report=null,openKeys=null,saves=0,saveTail=Promise.resolve(),saveError='';
  const rememberOpen=()=>{if(root.querySelectorAll&&root.querySelector('[data-dyad-checklist]'))openKeys=new Set([...root.querySelectorAll('[data-dyad-checklist][open]')].map(x=>x.dataset.dyadChecklist));};
  const active=()=>root._prepToken===token&&activeSession(state);
  const draw=(message='')=>{
@@ -88,12 +90,34 @@ export function mountPreparationBoard(root,glance,state){
   if(glance)glance.innerHTML=dyadGlanceMarkup(report,state);
  };
  async function refresh(message=''){
-  if(!active())return;rememberOpen();root.innerHTML='<p class="rw-note" role="status">Loading checklists…</p>';
+  if(!active()||saves)return;rememberOpen();root.innerHTML='<p class="rw-note" role="status">Loading checklists…</p>';
   if(glance)glance.innerHTML='<p class="rw-note">Checking preparation and follow-ups…</p>';
   try{const evidence=await rpc(state.client,'research_admin_preparation_dashboard');if(!active())return;report=preparationBoard(state,evidence);draw(message);}
   catch(err){if(active()){root.innerHTML='<p role="alert" class="rw-note">Preparation unavailable. Refresh to retry.</p><button type="button" class="quiet" data-prep-refresh>Retry</button>';if(glance)glance.innerHTML='<p class="rw-note">Preparation evidence unavailable.</p>'+navigation('rw-preparation-section','Review preparation board');}}
  }
- attachControls(root,state,{active,readTasks:()=>report?taskList(report):[],readToday:()=>report?.today,refresh});
+ function onCheck(input){
+  if(!active()||!report)return;
+  const card=trackerCards(report,state).find(c=>c.key===input.dataset.dcCard);
+  const item=card?.groups.flatMap(g=>g.items).find(t=>t.key===input.dataset.dcKey);
+  if(!card?.scope||!item)return;
+  const checked=input.checked;
+  if(!saves)saveError='';
+  saves++;input.disabled=true;
+  const status=root.querySelector('[data-dc-save-status]');if(status)status.textContent='Saving…';
+  saveTail=saveTail.catch(()=>{}).then(async()=>{
+   if(!active())return;
+   try{
+    const rows=await saveTrackerCheck(state.client,{scope:card.scope,key:item.key,title:(card.position?'Dyad '+card.position:'Dyad')+': '+item.label,checked});
+    if(active())state.operations.study_wide_tasks=rows;
+   }catch(err){if(active())saveError=err.message||'Could not save. Try again.';}
+  }).finally(()=>{
+   saves--;
+   if(!active())return;
+   input.disabled=false;
+   if(!saves){rememberOpen();draw(saveError||'Saved');}
+  });
+ }
+ attachControls(root,state,{active,readTasks:()=>report?taskList(report):[],readToday:()=>report?.today,refresh,onCheck});
  void refresh();
 }
 export function mountPreparationCase(root,state,caseId){

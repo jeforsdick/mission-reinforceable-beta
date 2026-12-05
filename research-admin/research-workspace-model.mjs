@@ -1,3 +1,4 @@
+import {ordinaryResearchTasks} from './dyad-tracker-storage.mjs?v=20261205-checkbox1';
 // Research-first read model. No phase transitions, reminders, or mutations here.
 import { isStudyDay } from './procedural-fidelity.mjs';
 import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming,validStudyDate,scorePercent,phaseOnDate,phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
@@ -93,7 +94,7 @@ export function interventionEstimate(c,today=dateKey()){
  return interventionTiming(c,finalizedRows(c),today);
 }
 export function pendingTasks(state,today=dateKey()){
- const all=[...(state?.operations?.study_wide_tasks||[]).map(t=>({...t,owner:'Study'})),...researchCases(state).flatMap(c=>(c.tasks||[]).map(t=>({...t,owner:participantLabel(c,state),caseId:c.id})))];
+ const all=[...ordinaryResearchTasks(state?.operations?.study_wide_tasks||[]).map(t=>({...t,owner:'Study'})),...researchCases(state).flatMap(c=>(c.tasks||[]).map(t=>({...t,owner:participantLabel(c,state),caseId:c.id})))];
  const seen=new Set();
  return all.filter(t=>{if(t.status!=='pending'||!t.id||seen.has(t.id))return false;seen.add(t.id);return true;}).map(t=>({...t,overdue:!!t.due_date&&t.due_date<today}))
  .sort((a,b)=>String(a.due_date||'9999').localeCompare(String(b.due_date||'9999'))||String(a.title||'').localeCompare(String(b.title||'')));
