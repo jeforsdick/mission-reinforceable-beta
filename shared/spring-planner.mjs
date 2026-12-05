@@ -20,7 +20,7 @@ export function travelWarnings(rows){
    if(gap<required)warnings.push({day,first:a.id,second:b.id,gap,required,message:shortDate(day)+': '+a.school+' → '+b.school+' needs '+required+' min; only '+gap+' min available.'});
   }
   const nay=group.findIndex(r=>Number(r.tier)===2);
-  if(nay>=0&&nay!==group.length-1)warnings.push({day,message:shortDate(day)+': the afternoon-only tier must be the last observation.'});
+  if(nay>=0&&nay!==group.length-1)warnings.push({day,message:shortDate(day)+': the afternoon-only dyad must be the last observation.'});
   const vista=group.findIndex(r=>r.school.toLowerCase().includes('vista'));
   if(vista>=0&&group.slice(vista+1).some(r=>!r.school.toLowerCase().includes('vista')))warnings.push({day,message:shortDate(day)+': keep Vista as the final school.'});
  }
@@ -88,7 +88,7 @@ const timeRange=r=>{
  const a=labelTime(r.planned_start),b=labelTime(r.planned_end);
  return (a.slice(-2)===b.slice(-2)?a.slice(0,-3):a)+'–'+b;
 };
-const initials=r=>r.teacher_initials||('Tier '+r.tier);
+const initials=r=>['Dyad '+r.tier,r.teacher_initials].filter(Boolean).join(' · ');
 const stateLabel={available:'Available',requested:'Request sent',approved:'Reserved',filled:'Filled',draft:'Draft',hold:'On hold',cancelled:'Cancelled',awaiting_attendance:'Awaiting attendance',confirmed:'Confirmed for collection',completed:'Completed',needs_reschedule:'Needs reschedule',linked:'Official assignment',replaced:'Replacement planned',reviewed_skip:'Reviewed · no replacement'};
 export function sameSchoolPair(rows,r){
  return rows.filter(x=>x.observation_date===r.observation_date&&x.school.toLowerCase()===r.school.toLowerCase()&&x.id!==r.id&&
@@ -178,7 +178,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!adminView())return '';
   return '<details class="mrp-management"><summary>IOA planning and actual coverage</summary><p>Actual IOA counts finalized formal comparisons only.</p><div class="mrp-cover-grid">'+ioaReview(rows,formalProgress).map(t=>{
    const first=rows.find(r=>Number(r.tier)===t.tier);
-   return '<article><h4>'+e(first?initials(first):'Tier '+t.tier)+(t.tier===5?' · Conditional':'')+'</h4>'+t.phases.map(p=>'<div class="mrp-cover-row"><div><span>'+fmtPhase(p.phase)+'</span><strong>'+(p.completed?Math.round(100*p.formal/p.completed)+'%':'—')+'</strong></div><div class="mrp-meter"><i style="width:'+Math.min(100,p.completed?100*p.formal/p.completed:0)+'%"></i></div><small>Actual: '+p.formal+' / '+p.completed+' finalized · '+p.actualGap+' below 50%'+(p.summaryOnly?' · '+p.summaryOnly+' summary-only to review':'')+'</small><small>Plan: '+p.planned+' priority / '+p.count+' slots · '+p.approved+' approved · '+p.requested+' requested</small><small>'+p.remainingPriority+' remaining priority dates</small></div>').join('')+'</article>';
+   return '<article><h4>'+e(first?initials(first):'Dyad '+t.tier)+(t.tier===5?' · Conditional':'')+'</h4>'+t.phases.map(p=>'<div class="mrp-cover-row"><div><span>'+fmtPhase(p.phase)+'</span><strong>'+(p.completed?Math.round(100*p.formal/p.completed)+'%':'—')+'</strong></div><div class="mrp-meter"><i style="width:'+Math.min(100,p.completed?100*p.formal/p.completed:0)+'%"></i></div><small>Actual: '+p.formal+' / '+p.completed+' finalized · '+p.actualGap+' below 50%'+(p.summaryOnly?' · '+p.summaryOnly+' summary-only to review':'')+'</small><small>Plan: '+p.planned+' priority / '+p.count+' slots · '+p.approved+' approved · '+p.requested+' requested</small><small>'+p.remainingPriority+' remaining priority dates</small></div>').join('')+'</article>';
   }).join('')+'</div></details>';
  }
  function fieldworkQueue(){
@@ -262,7 +262,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
      const cases=(window.__mrResearchAdminState?.operations?.cases||[]).filter(c=>c.is_test===false&&!c.archived_at&&Number(c.protocol?.stagger_position)===Number(r.tier));
      if(cases.length){
       actions+='<form class="mrp-link-form" data-link-form><p><strong>Create official assignment</strong></p><p>Verify participant, phase, permissions, measurement setup and observer clearance. Does not change phase or game access.</p><input type="hidden" name="id" value="'+e(r.id)+'"><label>Participant<select name="case_id" required><option value="">Choose matching study record</option>'+cases.map(c=>'<option value="'+e(c.id)+'">'+e(c.study_id||c.case_code)+' · '+e(c.current_phase||'prebaseline')+'</option>').join('')+'</select></label>'+(r.ioa_target&&!r.claimed_by?'<label><input type="checkbox" name="allow_solo" required> Explicitly use solo collection; IOA is still needed elsewhere</label>':'')+'<button class="mrp-button" type="submit">Create official assignment</button></form>';
-     }else actions+='<p class="mrp-notice">No participant assigned to this tier. Complete participant setup first.</p>';
+     }else actions+='<p class="mrp-notice">No participant record for this dyad. Complete participant setup first.</p>';
     }
    }
   }else if(preview){

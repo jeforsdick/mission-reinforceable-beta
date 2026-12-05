@@ -1,5 +1,5 @@
 // Authenticated Research Admin only. Read-only, paginated evidence loading.
-import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261205-batch2';
+import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261205-dyads1';
 import {researchCases,participantLabel,PHASE_LABELS,dateKey} from './research-workspace-model.mjs';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=(n,d)=>d>0&&n!==null?Math.round(1000*n/d)/10+'%':'—';

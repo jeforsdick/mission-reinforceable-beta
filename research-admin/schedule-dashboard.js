@@ -134,7 +134,7 @@ function weeklySummary() {
 }
 
 function caseLabel(item) {
-  var label = item.study_id || item.case_code || "Case";
+  var label = (item.is_test!==true&&[1,2,3,4,5].includes(Number(item.protocol?.stagger_position))?"Dyad "+Number(item.protocol.stagger_position)+" · ":"")+(item.study_id || item.case_code || "Case");
   return item.is_test === true ? label + " · QA" : label;
 }
 
@@ -272,7 +272,7 @@ function render() {
     '<section class="panel schedule-panel">' +
     '<div class="section-heading schedule-heading">' +
       '<div><p class="eyebrow">Official assignments</p><h2>Weekly observation schedule</h2>' +
-      '<p>Manage confirmed assignments and exceptions here. Use the semester calendar for reservations. Baseline: Tier 1 daily; later tiers 3 initial → intermittent → 3 final probes. Review actual probe timing before changing phases.</p></div>' +
+      '<p>Manage confirmed assignments and exceptions here. Use the semester calendar for reservations. Baseline: Dyad 1 daily; Dyads 2–5 3 initial → intermittent → 3 final probes. Review actual probe timing before changing phases.</p></div>' +
       '<div class="week-switcher"><button class="quiet" id="prev-week">←</button><strong>' +
       labelDay(days[0]) + '–' + labelDay(days[4]) +
       '</strong><button class="quiet" id="next-week">→</button></div>' +

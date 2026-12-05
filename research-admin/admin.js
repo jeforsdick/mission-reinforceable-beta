@@ -1,12 +1,12 @@
-import {researchCases} from './research-workspace-model.mjs?v=20261205-batch5';
-import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-copy2';
+import {researchCases,participantLabel} from './research-workspace-model.mjs?v=20261205-dyads1';
+import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-dyads1';
 import { accountState, antecedentContext, readinessForCase } from './admin-model.mjs';
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
-import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-copy2';
-import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-copy2';
-import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-copy2';
+import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-dyads1';
+import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-dyads1';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-dyads1';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
@@ -56,7 +56,7 @@ function studyIoaSnapshot() {
 }
 function attentionGroups() {
   const caseGroups=currentRealCases().map(item=>({
-    label:item.study_id||item.case_code||'Case',
+    label:participantLabel(item,state),
     kind:'Case',
     reasons:attentionForCase(item)
   })).filter(group=>group.reasons.length);
@@ -140,7 +140,7 @@ function renderStudyOverview() {
         const attention=archivedCase||isTest?[]:attentionForCase(item);
         const stats=observationSummary(item);
         const latest=stats.latest;
-        const label=item.study_id||item.case_code||'Case';
+        const label=participantLabel(item,state);
         const phase=archivedCase?'Archived':String(item.current_phase||'prebaseline').replaceAll('_',' ');
         const next=archivedCase
           ? (item.archive_reason||'Historical case record.')

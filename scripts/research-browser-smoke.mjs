@@ -144,8 +144,8 @@ try{
  assert.equal(await p.locator('.rw-kpi').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
  console.log('Mission: Reinforceable purple, cream and white dashboard branding verified.');
 
- await nav(p,'participants');await textHas(p,'#rw-participant-list','MR-FICTIONAL-BROWSER');
- await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Fictional Academy');
+ await nav(p,'participants');await textHas(p,'#rw-participant-list','Dyad 1');await textHas(p,'#rw-participant-list','MR-FICTIONAL-BROWSER');
+ await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Dyad 1');await textHas(p,'#spring-planner-admin','Fictional Academy');
  assert.equal(await p.locator('#spring-planner-admin .mrp-event.mrp-priority').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(238, 231, 246)');
 
  await p.locator('#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]').click();
