@@ -2,12 +2,13 @@
 begin;
 do $test$
 declare
- c uuid; p uuid; t uuid; result jsonb;
+ c uuid; p uuid; t uuid; fixture_user uuid:=gen_random_uuid(); result jsonb;
 begin
  perform set_config('request.jwt.claim.role','service_role',true);
  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
  insert into public.cases(case_code,student_alias,active) values('CASE-ADHERENCE-LOCAL-FIXTURE','Fictional local test',false) returning id into c;
- insert into public.participants(case_id,participant_code,active,is_test) values(c,'MR-ADHERENCE-LOCAL-FIXTURE',false,false) returning id into p;
+ insert into auth.users(id,aud,role,email,created_at,updated_at) values(fixture_user,'authenticated','authenticated','fictional-adherence-local@example.invalid',now(),now());
+ insert into public.participants(auth_user_id,case_id,participant_code,active,is_test) values(fixture_user,c,'MR-ADHERENCE-LOCAL-FIXTURE',false,false) returning id into p;
  -- Jan 14/15/19/20 are instructional days; weekend and Jan 18 are excluded.
  insert into public.participant_study_day_status_tokens(token_hash,participant_id,case_id,study_date,reason,expires_at)
  values(repeat('a',64),p,c,date '2027-01-15','teacher_unavailable',now()+interval '1 day') returning id into t;

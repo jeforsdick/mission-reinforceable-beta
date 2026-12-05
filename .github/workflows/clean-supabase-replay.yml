@@ -85,6 +85,7 @@ jobs:
           node --test research-admin/workspace-navigation.test.mjs
           node --test research-admin/research-timing.test.mjs
           node --test research-admin/measurement-audit.test.mjs
+          node --test research-admin/analysis-export.test.mjs
           node --test shared/spring-planner.test.mjs
           node --test shared/delivery-reliability.test.mjs
 

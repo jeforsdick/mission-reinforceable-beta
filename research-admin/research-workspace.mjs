@@ -1,3 +1,4 @@
+import {mountAnalysisExport} from './analysis-export-ui.mjs?v=20261205-batch3';
 import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-batch1';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-batch2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261204-integrity-2';
@@ -129,10 +130,9 @@ function renderStudio(state,cases){
 }
 function renderExports(state){
  const x=summaryExport(state);const root=document.getElementById('rw-export-center');
- root.innerHTML='<div class="rw-export-row"><div><strong>Observation summaries · interim CSV</strong><small>'+x.rows.length+' finalized records · coded study ID, actual phase/date, outcomes, recorded IOA, revision number</small><small>Only loaded, explicitly non-QA research cases with unique study codes; archived/withdrawn cases are included when present. No names, school names, or free-text notes.</small></div><button class="rw-open" type="button" data-rw-export="summary" '+(x.rows.length?'':'disabled')+'>Download CSV</button></div>'+
- (x.issues.length?'<div class="rw-notice">'+x.issues.map(i=>'<p>'+e(i)+'</p>').join('')+'</div>':'')+
- '<h3 class="rw-subhead">Final research package · development checklist</h3>'+
- ['Participant and phase history','Observation raw fidelity opportunities and interval scores','Formal classroom IOA comparisons and observer qualification','Intervention exposure, delivery and game telemetry','Procedural fidelity and independent review agreement','Coaching contacts and contextual events','Coded weekly teacher reports, TSES and URP-IR','Interview index, transcript references and analytic memos','Data dictionary, correction history and quality report'].map(x=>'<div class="rw-export-row rw-inventory"><strong>'+e(x)+'</strong><span>'+e(x==='Coded weekly teacher reports, TSES and URP-IR'?'Interim numeric import and export available':'Not yet integrated')+'</span></div>').join('');
+ mountAnalysisExport(document.getElementById('rw-analysis-package'),state);
+ root.innerHTML='<div class="rw-export-row"><div><strong>Quick observation summaries · interim CSV</strong><small>'+x.rows.length+' finalized records in the loaded dashboard · use the complete package above for raw records and revisions.</small><small>Snapshot of loaded data only; not a final analysis dataset.</small></div><button class="rw-open" type="button" data-rw-export="summary" '+(x.rows.length?'':'disabled')+'>Download CSV</button></div>'+
+ (x.issues.length?'<div class="rw-notice">'+x.issues.map(i=>'<p>'+e(i)+'</p>').join('')+'</div>':'');
 }
 // One mounted tool per data-refresh generation. Opening another page does not reload unrelated tools.
 const activation=createPageActivation();
@@ -141,11 +141,11 @@ const byId=id=>document.getElementById(id);
 const isCurrent=()=>workspaceState&&window.__mrResearchAdminState===workspaceState;
 const rootTokens={
  'rw-preparation-board':'_prepToken','participant-preparation-followups':'_prepToken','rw-integrity':'_siToken',
- 'rw-delivery-reliability':'_drToken','rw-teacher-measures':'_tmToken','rw-today-schedule':'_rwLoad'
+ 'rw-analysis-package':'_axToken','rw-delivery-reliability':'_drToken','rw-teacher-measures':'_tmToken','rw-today-schedule':'_rwLoad'
 };
 function invalidatePanels({clear=false}={}){
  for(const [id,prop] of Object.entries(rootTokens)){
-  const root=byId(id);if(!root)continue;root[prop]=null;
+  const root=byId(id);if(!root)continue;if(id==='rw-analysis-package'){root._axDiscard?.();root._axDiscard=null;}root[prop]=null;
   if(clear){root.innerHTML='';root.onclick=null;root.onchange=null;root.onsubmit=null;}
  }
  const planner=byId('spring-planner-admin');planner?._mrPlannerAbort?.abort();
