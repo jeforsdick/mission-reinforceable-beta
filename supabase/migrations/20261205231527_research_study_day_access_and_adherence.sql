@@ -1,3 +1,10 @@
+-- Protect the status reader using the existing table RLS policies.
+-- Keep the researcher/service and assigned-coach summary contract.
+-- Function/privilege changes only: no participant records are modified.
+ALTER FUNCTION public.current_participant_study_day_status(uuid,uuid) SECURITY INVOKER;
+REVOKE EXECUTE ON FUNCTION public.current_participant_study_day_status(uuid,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.current_participant_study_day_status(uuid,uuid) TO authenticated, service_role;
+
 -- Restore the expected-day denominator when no status event exists or an admin correction
 -- clears the reason. Preserve the existing signature, grants, time zone, phase-period caller
 -- responsibility, and case-authorization behavior. No participant data are modified.
@@ -12,10 +19,7 @@ begin
   if period_start is null or period_end is null or period_end < period_start then
     raise exception 'valid adherence period required' using errcode = '22023';
   end if;
-  if not (auth.role()='service_role' or public.is_research_admin() or exists (
-    select 1 from public.case_coaches cc
-    where cc.case_id=target_case_id and cc.coach_user_id=auth.uid() and cc.active
-  )) then raise exception 'case access required' using errcode='42501'; end if;
+  if not (coalesce(auth.role()='service_role',false) or public.is_research_admin() or public.is_active_case_coach(target_case_id)) then raise exception 'case access required' using errcode='42501'; end if;
 
   with scheduled as (
     select day::date study_date
@@ -42,3 +46,7 @@ begin
   ) into result from days;
   return result;
 end $function$;
+
+
+REVOKE EXECUTE ON FUNCTION public.mission_adherence_summary(uuid,date,date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mission_adherence_summary(uuid,date,date) TO authenticated, service_role;
