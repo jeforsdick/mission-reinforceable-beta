@@ -103,7 +103,7 @@ for(const expected of [
 ]) assert.ok(migration.includes(expected),expected);
 
 const schedule=fs.readFileSync(new URL('./schedule-dashboard.js',import.meta.url),'utf8');
-assert.match(schedule,/Position 1 daily baseline; later tiers 3 → intermittent probes → 3/);
+assert.match(schedule,/Tier 1 daily; later tiers 3 initial → intermittent → 3 final probes/);
 assert.match(schedule,/label:"Daily baseline", target:5/);
 assert.match(schedule,/label:"Intermittent probe", target:1/);
 assert.match(schedule,/label:"Initial 3-session series"/);
