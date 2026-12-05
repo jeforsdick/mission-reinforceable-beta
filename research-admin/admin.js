@@ -1,8 +1,12 @@
+import {researchCases,participantLabel} from './research-workspace-model.mjs?v=20261205-checkbox1';
+import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-checkbox1';
 import { accountState, antecedentContext, readinessForCase } from './admin-model.mjs';
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
-import { renderOperations } from './operations-ui.mjs?v=20261009-intervention-focus-1';
+import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-checkbox1';
+import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-dyads1';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-checkbox1';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
@@ -28,6 +32,9 @@ function show(id) {
   $('#sign-out').hidden = !authenticatedAdminView;
   $('#coaching-dashboard-link').hidden = !authenticatedAdminView;
   $('#observer-portal-link').hidden = !authenticatedAdminView;
+  $('#rw-sidebar').hidden = !authenticatedAdminView;
+  $('#rw-mobile-bar').hidden = !authenticatedAdminView;
+  document.querySelector('.rw-shell').classList.toggle('rw-signed-in',authenticatedAdminView);
 }
 
 function intakeDate(row) { return row.submitted_at || row.created_at; }
@@ -49,7 +56,7 @@ function studyIoaSnapshot() {
 }
 function attentionGroups() {
   const caseGroups=currentRealCases().map(item=>({
-    label:item.study_id||item.case_code||'Case',
+    label:participantLabel(item,state),
     kind:'Case',
     reasons:attentionForCase(item)
   })).filter(group=>group.reasons.length);
@@ -96,22 +103,21 @@ function renderHome() {
   renderCounts();
   renderTodayAttention();
   renderStudyOverview();
+  renderObserverControls();
   const activeIntakes=state.intakes.filter(row=>['submitted','approved'].includes(row.status));
   $('#intake-list').innerHTML=activeIntakes.length
     ? activeIntakes.map(row=>`<article class="intake-card compact-intake-card"><div class="card-top"><span class="pill">${escapeHtml(row.status)}</span><span class="id">${escapeHtml(row.request_id)}</span></div><h3>${escapeHtml(row.teacher_name)}</h3><div class="compact-intake-meta"><span>${escapeHtml(row.student_initials)} · ${escapeHtml(row.grade_level)}</span><span>Coach: ${escapeHtml(row.coach_name)}</span><span>Submitted ${escapeHtml(formatDate(intakeDate(row)))}</span></div><button class="primary review" data-id="${escapeHtml(row.request_id)}">Review intake</button></article>`).join('')
     : '<div class="attention-clear quiet-clear"><strong>No active intake requests.</strong><span>New or approved requests will appear here.</span></div>';
   document.querySelectorAll('.review').forEach(button=>button.addEventListener('click',()=>openDetail(button.dataset.id,'intake')));
+  $('#study-wide-tasks').innerHTML=renderStudyWideTasks(state.operations.study_wide_tasks||[],escapeHtml);
+  bindTaskControls(null,'#study-task-form');
   show('home-view');
+  renderResearchWorkspace(state);
 }
 
 function renderStudyOverview() {
-  const {archived}=partitionDashboardCases(state.operations.cases);
-  const visibleCases=visibleDashboardCases(
-    state.operations.cases,
-    state.testCases,
-    {showArchived:state.showArchivedCases,showTest:state.showTestCases}
-  );
-
+  const archived=researchCases(state,{includeArchived:true}).filter(item=>item.archived_at!=null);
+  const qa=(state.testCases||[]).filter(item=>item.is_test===true);
   const toggle=$('#archived-cases-toggle');
   toggle.hidden=archived.length===0;
   toggle.textContent=state.showArchivedCases?'Hide archived cases':'Show archived cases';
@@ -120,28 +126,28 @@ function renderStudyOverview() {
 
   const testToggle=$('#test-cases-toggle');
   if (testToggle) {
-    testToggle.hidden=(state.testCases||[]).length===0;
+    testToggle.hidden=qa.length===0;
     testToggle.textContent=state.showTestCases?'Hide QA cases':'Show QA cases';
     testToggle.setAttribute('aria-pressed',String(state.showTestCases));
     testToggle.onclick=()=>{state.showTestCases=!state.showTestCases;renderStudyOverview();};
   }
 
-  $('#study-case-list').innerHTML=visibleCases.length
-    ? visibleCases.map(item=>{
+  const renderCards=items=>items.length
+    ? items.map(item=>{
         const archivedCase=item.archived_at!=null;
         const isTest=item.is_test===true;
         const matchingIntake=state.intakes.some(row=>row.converted_case_id===item.id);
         const attention=archivedCase||isTest?[]:attentionForCase(item);
         const stats=observationSummary(item);
         const latest=stats.latest;
-        const label=item.study_id||item.case_code||'Case';
+        const label=participantLabel(item,state);
         const phase=archivedCase?'Archived':String(item.current_phase||'prebaseline').replaceAll('_',' ');
         const next=archivedCase
           ? (item.archive_reason||'Historical case record.')
           : isTest
           ? 'QA case — excluded from dissertation outcomes.'
           : nextAction(item);
-        const ioaCoverage=Number(item.observation_data?.coverage?.percent||0);
+        const ioaCoverage=Number(item.observation_data?.coverage?.completed||0)>0?Number(item.observation_data?.coverage?.percent):null;
         const demoTools=!archivedCase&&/^CASE-DEMO-/.test(item.case_code||'')&&/^MR-DEMO-/.test(item.study_id||'')
           ? `<section class="demo-login-tools"><p class="eyebrow">DEMO LOGIN TOOLS</p><details><summary>SET TEST PASSWORD</summary><form class="legacy-test-password-form" data-case-id="${escapeHtml(item.id)}"><label>New test password<input name="password" type="password" minlength="12" maxlength="64" autocomplete="new-password" required></label><label>Confirm test password<input name="confirmation" type="password" minlength="12" maxlength="64" autocomplete="new-password" required></label><button class="primary" type="submit">Set Test Password</button><small>Demo account only. No email is sent.</small><p class="legacy-test-password-result" role="status"></p></form></details></section>`
           : '';
@@ -155,24 +161,27 @@ function renderStudyOverview() {
             <div><span>Latest fidelity</span><strong>${latest?percentLabel(latest.teacher_fidelity_percent):'—'}</strong></div>
             <div><span>Student behavior</span><strong>${latest?percentLabel(latest.student_target_behavior_percent):'—'}</strong></div>
             <div><span>Observations</span><strong>${stats.rows.length}</strong></div>
-            <div><span>IOA</span><strong>${percentLabel(ioaCoverage)}</strong></div>
+            <div><span>Paired summary coverage</span><strong>${percentLabel(ioaCoverage)}</strong></div>
           </div>
           <div class="case-next-action"><span>${archivedCase?'Status':'Next'}</span><strong>${escapeHtml(next)}</strong></div>
-          ${!archivedCase&&matchingIntake?`<button class="primary open-case" data-case="${item.id}">Open Case</button>`:''}
+          ${!archivedCase&&matchingIntake?`<div class="actions"><button class="primary open-case" data-case="${escapeHtml(item.id)}">Research / QA record</button><button class="quiet" type="button" data-rw-case="${escapeHtml(item.id)}" data-rw-tab="game-creation">Open Game Studio</button></div>`:''}
           ${demoTools}
         </article>`;
       }).join('')
-    : '<div class="attention-clear quiet-clear"><strong>No study cases in this view.</strong><span>Use the QA or archived filters if you are looking for a test or historical case.</span></div>';
-
-  $('#observer-team').innerHTML=renderObserverTeam(state.observationData||{observers:[]},escapeHtml);
-  const realStudyIds=new Set(currentRealCases().map(item=>item.study_id).filter(Boolean));
-  $('#study-ioa').innerHTML=renderStudyIoaSummary(state.observationData||{},escapeHtml,realStudyIds);
-  if (state.observerMessage && $('#observer-message')) { $('#observer-message').textContent=state.observerMessage; state.observerMessage=''; }
+    : '<div class="attention-clear quiet-clear"><strong>No records in this view.</strong></div>';
+  $('#archived-case-list').innerHTML=state.showArchivedCases?renderCards(archived):'<p class="rw-note">'+archived.length+' archived real research records. Show archived cases to review their summaries.</p>';
+  $('#study-case-list').innerHTML=state.showTestCases?renderCards(qa):'<p class="rw-note">'+qa.length+' explicitly marked QA records. Show QA cases to review test accounts and authoring.</p>';
   document.querySelectorAll('.open-case').forEach(button=>button.addEventListener('click',()=>{
     const intake=state.intakes.find(row=>row.converted_case_id===button.dataset.case);
     if(intake) openDetail(intake.request_id,'operations');
   }));
   document.querySelectorAll('.legacy-test-password-form').forEach(form=>form.addEventListener('submit',setLegacyTestPassword));
+}
+function renderObserverControls(){
+  $('#observer-team').innerHTML=renderObserverTeam(state.observationData||{observers:[]},escapeHtml);
+  const realStudyIds=new Set(currentRealCases().map(item=>item.study_id).filter(Boolean));
+  $('#study-ioa').innerHTML=renderStudyIoaSummary(state.observationData||{},escapeHtml,realStudyIds);
+  if (state.observerMessage && $('#observer-message')) { $('#observer-message').textContent=state.observerMessage; state.observerMessage=''; }
   bindObserverTeam();
 }
 
@@ -207,7 +216,7 @@ function editIntakeForm(row, teacher, coach) {
 
 async function openDetail(id, preferredTab = null) {
   const row = state.intakes.find(item => item.request_id === id); if (!row) return;
-  if (state.selected?.request_id !== id) resetMissionAuthoringState(state);
+  if (state.selected?.request_id !== id) { resetMissionAuthoringState(state); state.editingIntake=false; state.selectedTab='operations'; }
   show('loading-view'); state.selected = row;
   if (preferredTab) state.selectedTab = preferredTab;
   $('#print-intake').hidden = false;
@@ -225,21 +234,23 @@ async function openDetail(id, preferredTab = null) {
       ${section('BIP/BSP Strategies', [field('Prevention details', row.prevention_strategies, true), field('Teaching details', row.teaching_strategies, true), field('Reinforcement details', row.reinforcement_system, true), field('Response details', row.response_strategy, true)])}
       ${row.has_crisis_plan ? section('Crisis / Safety Plan', [field('Crisis / Safety Plan', row.crisis_plan, true)]) : ''}
       ${section('Contextual Information', [field('Where the behavior typically occurs', row.typical_settings, true), ...antecedentContext(row).map(item => field(item.label, item.value, true)), field('What typically happens after the behavior', row.typical_consequences, true), field('How staff usually respond right now', row.current_staff_responses, true), field('Situations requested for the game', row.requested_scenarios, true), field('Anything else we should know', row.additional_context, true)])}
-      <section class='panel notice'><p class='eyebrow'>Draft Fidelity Targets</p><strong>Automatically drafted from the full BSP/intake context — you approve the final wording.</strong><p>Each numbered target should be one specific, observable teacher action. The extractor uses submitted plan steps plus prevention, teaching, reinforcement, response, replacement-behavior, and crisis context; it does not change the original intake.</p><p class='target-extraction-summary'><strong>${targetSummary.total} draft target${targetSummary.total === 1 ? '' : 's'}.</strong>${targetSummary.needs_review ? ` ${targetSummary.needs_review} flagged for closer review.` : ' No vague targets detected.'}</p><div id='targets'>${targets.map(target => `<label class='target-row${target.needs_review ? ' target-needs-review' : ''}'><span>${escapeHtml(target.target_key)}</span><input data-domain='${target.domain}' data-order='${target.sort_order}' value='${escapeHtml(target.description)}' aria-label='${target.target_key}'><span class='print-target'>${escapeHtml(target.description)}</span>${target.needs_review ? `<small class='target-review-note'>Review: ${escapeHtml(target.review_note || 'Clarify this target before approval.')}</small>` : ''}</label>`).join('')}</div></section>
+      <section class='panel notice'><p class='eyebrow'>Draft Fidelity Targets</p><strong>Review the suggested targets against the BSP.</strong><p>Each target must describe one observable teacher action. Verify against the original BSP.</p><p class='target-extraction-summary'><strong>${targetSummary.total} draft target${targetSummary.total === 1 ? '' : 's'}.</strong>${targetSummary.needs_review ? ` ${targetSummary.needs_review} flagged for closer review.` : ' No vague targets detected.'}</p><div id='targets'>${targets.map(target => `<label class='target-row${target.needs_review ? ' target-needs-review' : ''}'><span>${escapeHtml(target.target_key)}</span><input data-domain='${target.domain}' data-order='${target.sort_order}' value='${escapeHtml(target.description)}' aria-label='${target.target_key}'><span class='print-target'>${escapeHtml(target.description)}</span>${target.needs_review ? `<small class='target-review-note'>Review: ${escapeHtml(target.review_note || 'Clarify this target before approval.')}</small>` : ''}</label>`).join('')}</div></section>
       <section id="intake-accounts" class="panel no-print"><p class="eyebrow">Launch Accounts</p><p>Create these only after the game is published. Creating an account links it to this case and sends that person a secure password-setup email.</p>${accountBox('Teacher Account', row.teacher_email, teacher, 'teacher', converted)}${accountBox('Coach Account', row.coach_email, coach, 'coach', converted)}</section>
       ${converted ? '' : provisionPanel(row, teacher, coach)}${reviewActions(row)}`;
     const intakeContent = state.editingIntake && canEditIntake ? editIntakeForm(row, teacher, coach) : normalIntakeContent;
     state.intakeMessage = '';
     state.intakeDecisionMessage = '';
-    const preparedHeader = converted ? `<div class="case-header"><div><p class="eyebrow">Prepared research case</p><h1>${escapeHtml(converted.participant?.participant_code || 'Study case')}</h1><p><strong>Case code:</strong> ${escapeHtml(converted.case.case_code)} · <strong>Student alias:</strong> ${escapeHtml(converted.case.student_alias)}</p></div><div><div class="case-status" aria-label="Case status"><span class="pill">${escapeHtml(state.caseOperations?.current_phase || 'prebaseline')}</span><span class="${converted.case.active ? 'ready' : 'off'}">Game ${converted.case.active ? 'On' : 'Off'}</span><span class="${converted.protected_content?.present ? 'ready' : 'needs'}">Content ${converted.protected_content?.present ? 'ready' : 'needs action'}</span></div><button id="download-case-pdf" class="quiet case-report-button" type="button">Download Case PDF</button><small class="case-report-help">Choose Save as PDF in the print window.</small></div></div>`
-      : `<div class="hero"><div><p class="eyebrow">Submitted Intake</p><h1>${escapeHtml(row.teacher_name)} · ${escapeHtml(row.student_initials)}</h1><p>Request ${escapeHtml(row.request_id)} · Submitted ${formatDate(intakeDate(row))} · <span class="pill">${escapeHtml(row.status)}</span></p></div><div class="safeguard"><strong>Review, not approved BIP content</strong><span>The BIP/BSP remains the source of truth for individualized game content and final fidelity targets.</span></div></div>`;
-    const tabs = converted ? `<div class="case-tabs no-print" role="tablist" aria-label="Case detail sections"><button id="intake-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="intake-panel" tabindex="-1" data-tab="intake">Intake Information</button><button id="operations-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="operations-panel" tabindex="-1" data-tab="operations">Research Operations</button><button id="game-creation-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="game-creation-panel" tabindex="-1" data-tab="game-creation">Game Creation</button></div>` : '';
+    const preparedHeader = converted ? renderParticipantHeader(row,state.caseOperations,converted,escapeHtml)
+      : `<div class="hero"><div><p class="eyebrow">Submitted Intake</p><h1>${escapeHtml(row.teacher_name)} · ${escapeHtml(row.student_initials)}</h1><p>Request ${escapeHtml(row.request_id)} · Submitted ${formatDate(intakeDate(row))} · <span class="pill">${escapeHtml(row.status)}</span></p></div><div class="safeguard"><strong>Review, not approved BIP content</strong><span>Use the original BSP to verify content and targets.</span></div></div>`;
+    const tabs = converted ? `<div class="case-tabs no-print" role="tablist" aria-label="Case detail sections"><button id="intake-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="intake-panel" tabindex="-1" data-tab="intake">Case Information</button><button id="operations-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="operations-panel" tabindex="-1" data-tab="operations">Research Record</button><button id="game-creation-tab" class="case-tab" type="button" role="tab" aria-selected="false" aria-controls="game-creation-panel" tabindex="-1" data-tab="game-creation">Game Studio</button></div>` : '';
     $('#detail').innerHTML = `<div class="print-heading"><strong>Mission: Reinforceable</strong><h1>Submitted Intake</h1><p>Request ${escapeHtml(row.request_id)} · Submitted ${formatDate(intakeDate(row))}</p></div>${preparedHeader}${tabs}
       <div id="intake-panel" class="tab-panel intake-workspace" role="tabpanel" aria-labelledby="intake-tab">${intakeContent}</div>
       ${converted ? `<div id="operations-panel" class="tab-panel operations-workspace" role="tabpanel" aria-labelledby="operations-tab">${readinessPanel(converted)}</div><div id="game-creation-panel" class="tab-panel game-creation-workspace" role="tabpanel" aria-labelledby="game-creation-tab">${gameCreationPanel(converted)}</div>` : ''}`;
     bindDetail();
-    if (converted) selectCaseTab(preferredTab || state.selectedTab || 'intake');
-    show('detail-view'); window.scrollTo(0, 0);
+    if (converted) selectCaseTab(preferredTab || state.selectedTab || 'operations');
+    show('detail-view');
+    if(converted)mountPreparationCase(document.getElementById('participant-preparation-followups'),state,converted.case.id);
+    window.scrollTo(0, 0);
   } catch (error) { $('#error-message').textContent = error.message || 'Readiness checks failed.'; show('error-view'); }
 }
 function selectCaseTab(name, focus = false) {
@@ -307,7 +318,9 @@ function bindDetail() {
   });
   $('#back-to-game-ready')?.addEventListener('click', () => {
     selectCaseTab('operations');
-    $('#operations-game-ready')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector('[data-operations-stage="setup"]')?.click();
+    const preparation=$('#operations-game-ready');if(preparation)preparation.open=true;
+    preparation?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('.go-teacher-account').forEach(button=>button.addEventListener('click', () => {
     selectCaseTab('intake');
@@ -454,34 +467,54 @@ function bindObservationControls(caseId){
  document.querySelectorAll('.edit-summary-form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();const f=new FormData(form),payload=recordPayload(form);operationRpc('research_admin_revise_classroom_observation_summary',{target_observation_id:form.dataset.observation,target_observation_note:f.get('observation_note')||null,target_ioa_note:f.get('ioa_note')||null,target_correction_reason:f.get('correction_reason'),target_teacher_fidelity_percent:payload.teacher_fidelity_percent,target_student_target_behavior_percent:payload.student_target_behavior_percent,target_teacher_fidelity_ioa_percent:payload.teacher_fidelity_ioa_percent,target_student_behavior_ioa_percent:payload.student_behavior_ioa_percent});}));
 }
 function bindOperationsStageNavigation(caseId){
- const validStages=['overview','setup','baseline','intervention','maintenance','closeout','history'];
  const storageKey=`mr-research-operations-stage:${caseId}`;
- const showStage=stage=>{
-  const selected=validStages.includes(stage)?stage:'overview';
+ const observationKey=`mr-research-observation-phase:${caseId}`;
+ const phaseKeys=['baseline','intervention','maintenance'];
+ let selected=resolveParticipantStage(sessionStorage.getItem(storageKey));
+ let selectedObservation=phaseKeys.includes(sessionStorage.getItem(observationKey))?sessionStorage.getItem(observationKey):observationPhase(state.caseOperations?.current_phase);
+ const renderObservationPhase=()=>{
+  document.querySelectorAll('[data-pw-observation-panel]').forEach(panel=>{panel.hidden=selected!=='observations'||panel.dataset.pwObservationPanel!==selectedObservation;});
+  document.querySelectorAll('[data-pw-observation-phase]').forEach(button=>{const active=button.dataset.pwObservationPhase===selectedObservation;button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);});
+ };
+ const showStage=(stage,focus=false)=>{
+  if(stage==='baseline')selectedObservation='baseline';
+  selected=resolveParticipantStage(stage);
   document.querySelectorAll('[data-operations-stage-panel]').forEach(panel=>{panel.hidden=panel.dataset.operationsStagePanel!==selected;});
   document.querySelectorAll('[data-operations-stage]').forEach(button=>{
     const active=button.dataset.operationsStage===selected;
-    button.setAttribute('aria-selected',String(active));
-    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+    button.classList.toggle('active',active);if(active&&focus)button.focus();
   });
-  sessionStorage.setItem(storageKey,selected);
+  renderObservationPhase();
+  sessionStorage.setItem(storageKey,selected);sessionStorage.setItem(observationKey,selectedObservation);
   const workspace=document.querySelector('.operations-workspace');
-  if(workspace) workspace.dataset.activeOperationsStage=selected;
+  if(workspace)workspace.dataset.activeOperationsStage=selected;
  };
- document.querySelectorAll('[data-operations-stage]').forEach(button=>button.addEventListener('click',()=>showStage(button.dataset.operationsStage)));
+ const tabs=[...document.querySelectorAll('[data-operations-stage]')];
+ tabs.forEach((button,index)=>{
+  button.addEventListener('click',()=>showStage(button.dataset.operationsStage));
+  button.addEventListener('keydown',event=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+   showStage(tabs[next].dataset.operationsStage,true);
+  });
+ });
+ document.querySelectorAll('[data-pw-observation-phase]').forEach(button=>button.addEventListener('click',()=>{selectedObservation=button.dataset.pwObservationPhase;showStage('observations');}));
  document.querySelectorAll('[data-operations-stage-target]').forEach(button=>button.addEventListener('click',()=>{
-  showStage(button.dataset.operationsStageTarget);
+  const target=button.dataset.operationsStageTarget;
+  if(target==='observations'&&button.dataset.pwPhase)selectedObservation=button.dataset.pwPhase;
+  else if(target==='observations')selectedObservation=observationPhase(state.caseOperations?.current_phase);
+  showStage(target);
   document.querySelector('.operations-subnav')?.scrollIntoView({behavior:'smooth',block:'start'});
  }));
  document.querySelectorAll('[data-setup-detail-target]').forEach(button=>button.addEventListener('click',()=>{
-  showStage('setup');
   const target=document.getElementById(button.dataset.setupDetailTarget);
   if(!target)return;
-  if(target.tagName==='DETAILS') target.open=true;
+  showStage(target.dataset.operationsStagePanel||'setup');
+  if(target.tagName==='DETAILS')target.open=true;
   target.scrollIntoView({behavior:'smooth',block:'start'});
  }));
- const stored=sessionStorage.getItem(storageKey);
- showStage(validStages.includes(stored)?stored:'overview');
+ showStage(sessionStorage.getItem(storageKey)||'overview');
 }
 function bindHistoryFilters(){
  const buttons=[...document.querySelectorAll('[data-history-filter]')];
@@ -550,7 +583,7 @@ function bindOperations(){const caseId=state.readiness?.case?.id;if(!caseId)retu
  $('#send-game-login')?.addEventListener('click',async event=>{if(!window.confirm(`${event.currentTarget.textContent}?\n\nThis sends a private password-setup link. It does not change Game Access or Daily Reminders.`))return;const button=event.currentTarget;button.disabled=true;try{await adminApi('/api/research-admin-communication-readiness',{action:'send_game_login',case_id:caseId,request_id:crypto.randomUUID()});await openDetail(state.selected.request_id,state.selectedTab);}catch(error){window.alert(error.message);await openDetail(state.selected.request_id,state.selectedTab);}});
  document.querySelectorAll('#enable-daily-reminders, #disable-daily-reminders, .reminder-setting-action').forEach(button=>button.addEventListener('click',()=>{const enabled=button.dataset.enabled?button.dataset.enabled==='true':button.id==='enable-daily-reminders';const prompt=enabled?'Enable daily Mission: Reinforceable reminders for this teacher?\n\nThis changes reminder eligibility but does not send an email now.':'Disable daily Mission: Reinforceable reminders for this teacher?\n\nThis changes reminder eligibility but does not send an email now.';if(window.confirm(prompt))setTeacherReminders(caseId,enabled);}));
  $('#toggle-test-participant')?.addEventListener('click',async event=>{const currentlyTest=event.currentTarget.dataset.isTest==='true',next=!currentlyTest,label=next?'mark this participant as TEST':'return this participant to REAL study status';if(!window.confirm(`Confirm: ${label}?\n\nTest participants are excluded from production reminders and dissertation outcomes. Real participants follow normal reminder eligibility.`))return;await operationRpc('research_admin_set_test_participant',{target_case_id:caseId,target_is_test:next});});
- $('#open-weekly-observation-schedule')?.addEventListener('click',()=>{renderHome();requestAnimationFrame(()=>$('#weekly-schedule-section')?.scrollIntoView({behavior:'smooth',block:'start'}));});
+ $('#open-weekly-observation-schedule')?.addEventListener('click',()=>{window.history.pushState(null,'','#weekly-schedule-section');renderHome();});
  $('#simulate-test-reminder')?.addEventListener('click',async()=>{const {data,error}=await state.client.rpc('research_admin_simulate_test_reminder',{target_case_id:caseId});const output=$('#simulate-test-reminder-result');if(output)output.textContent=error?error.message:`Result: ${String(data?.outcome||'unknown').replaceAll('_',' ')}${data?.reason?` — ${data.reason}`:''}`;});
  $('#preview-weekly-email')?.addEventListener('click',async()=>{const output=$('#weekly-email-result');try{const result=await adminApi('/api/research-admin-communication-readiness',{action:'preview_weekly_email',case_id:caseId});const preview=window.open('','_blank');if(!preview)throw new Error('Allow pop-ups to preview the email.');preview.opener=null;preview.document.write(result.html);preview.document.close();}catch(error){output.textContent=error.message;}});
  $('#send-weekly-test')?.addEventListener('click',async event=>{if(!window.confirm('Send this weekly recap to your signed-in Research Admin email?'))return;event.currentTarget.disabled=true;const output=$('#weekly-email-result');try{const result=await adminApi('/api/research-admin-communication-readiness',{action:'send_weekly_test',case_id:caseId});output.textContent=`Test sent to ${result.recipient}.`; }catch(error){output.textContent=error.message;event.currentTarget.disabled=false;}});
@@ -710,7 +743,7 @@ function readinessPanel(data) {
   const publishedManifest=source&&{setup_revision_id:source.source_setup_revision_id,resource_revision_id:source.source_resource_revision_id,missions:source.source_mission_revision_manifest};
   const draftChanged=Boolean(source&&manifest&&!sameDraftRevisionManifest(manifest,publishedManifest));
   const participantSetupInner=renderParticipantReadiness(state.participantReadiness,escapeHtml,{productionEmailDelivery:state.communications.teacher_reminder_system_enabled===true,weeklyEmail:state.communications.weekly_email}).replace('class="panel operations-section"','class="operations-section participant-readiness-inner"');
-  const participantSetup=`<details id="participant-setup-details" class="panel setup-detail-panel"><summary><span>Teacher Account &amp; Communications</span><small>Account linkage, game access readiness, daily reminders, and weekly teacher email</small></summary><div class="setup-detail-body"><button type="button" class="quiet go-teacher-account">Open Teacher Account Controls</button><p class="neutral-note">Teacher accounts are created from Intake Information → Accounts. Research Admin handles Supabase Auth; do not create participant accounts manually in Supabase.</p>${participantSetupInner}</div></details>`;
+  const participantSetup=`<details id="participant-setup-details" class="panel setup-detail-panel"><summary><span>Teacher Account &amp; Communications</span><small>Account linkage, game access readiness, daily reminders, and weekly teacher email</small></summary><div class="setup-detail-body"><button type="button" class="quiet go-teacher-account">Open Teacher Account Controls</button><p class="neutral-note">Create teacher accounts in Intake Information → Accounts.</p>${participantSetupInner}</div></details>`;
   return renderOperations({...state.caseOperations,case_code:data.case.case_code},{...data,teacher_account_ready:state.accounts.teacher?.ready===true},escapeHtml,{teacherReminderSystemEnabled:state.communications.teacher_reminder_system_enabled===true,gameLoginEmailEnabled:state.communications.game_login_email_enabled===true,accountSetupEmailStatus:state.communications.account_setup_email_status,gameLoginEmailStatus:state.communications.game_login_email_status,weeklyRecapSystemEnabled:state.communications.weekly_recap_system_enabled===true,unpublishedDraftChanges:draftChanged,qualtricsMeasures:state.communications.qualtrics_measures})
     .replace('<!-- PARTICIPANT_READINESS -->',participantSetup)
     .replace('<!-- INTERVENTION_FIDELITY -->',fidelityPanel());
@@ -720,7 +753,7 @@ function gameCreationPanel(data) {
   const source = state.publishedSource;
   const publishedManifest=source&&{setup_revision_id:source.source_setup_revision_id,resource_revision_id:source.source_resource_revision_id,missions:source.source_mission_revision_manifest};
   const draftChanged = Boolean(source&&manifest&&!sameDraftRevisionManifest(manifest,publishedManifest));
-  const published = { protected_content: data.protected_content, resource_map: data.resource_map, checklist: state.caseOperations?.checklist, case_code: state.authoringWorkspace.case.case_code, draft_changed: draftChanged, teacher_email: state.selected?.teacher_email || '', teacher_account_linked: Boolean(state.accounts.teacher?.profileId && data.participant?.auth_user_id === state.accounts.teacher.profileId), participant_is_test: data.participant?.is_test === true || state.participantReadiness?.is_test === true, email_enabled: state.communications?.game_login_email_enabled === true, phase: state.caseOperations?.current_phase || 'prebaseline', qa_game_access_enabled: state.qaGameAccess?.qa_access_enabled === true, qa_email_enabled: state.qaGameAccess?.qa_email_enabled === true, qa_email_start_date: state.qaGameAccess?.qa_email_start_date || null };
+  const published = { protected_content: data.protected_content, resource_map: data.resource_map, checklist: state.caseOperations?.checklist, case_code: state.authoringWorkspace?.case?.case_code || data.case?.case_code || '', draft_changed: draftChanged, teacher_email: state.selected?.teacher_email || '', teacher_account_linked: Boolean(state.accounts.teacher?.profileId && data.participant?.auth_user_id === state.accounts.teacher.profileId), participant_is_test: data.participant?.is_test === true || state.participantReadiness?.is_test === true, email_enabled: state.communications?.game_login_email_enabled === true, phase: state.caseOperations?.current_phase || 'prebaseline', qa_game_access_enabled: state.qaGameAccess?.qa_access_enabled === true, qa_email_enabled: state.qaGameAccess?.qa_email_enabled === true, qa_email_start_date: state.qaGameAccess?.qa_email_start_date || null };
   return renderGameCreation(state.authoringWorkspace, state.missionSelection, state.missionDraft, state.missionNav, state.missionMessage, published, state.authoringLoadError, state.setupDraft, state.resourceDraft, state.setupMessage, state.resourceMessage, state.fullDraftCheck, state.publishResult);
 }
 
@@ -881,7 +914,7 @@ function bindMissionBuilder() {
         reviewed.case_code, reviewed.mission_type, reviewed.slot_number
       );
       state.missionNav = { decision: 1, branch: 'supported' };
-      state.missionMessage = 'QA draft saved and exactly verified. Use Play Saved Mission to preview.';
+      state.missionMessage = 'QA draft saved and verified. Select Play Saved Mission.';
       state.fullDraftCheck = null;
       state.validatedRevisionManifest = null;
       state.publishResult = null;
@@ -1142,7 +1175,7 @@ function fidelityPanel() {
   const f=state.fidelity, s=f.summary || {}, enabled=f.case_active && f.participant_active;
   const stat=(label,yes,applicable)=>`<div><span>${label}</span><strong>${percentage(yes,applicable)}</strong><small>${yes} / ${applicable} applicable components</small></div>`;
   const history=(f.history||[]).map(r=>`<li><strong>${r.review_scope==='daily'?'Daily':'Weekly'} · ${escapeHtml(r.study_date||`${r.week_start}–${r.week_end}`)}</strong> · ${r.fidelity_percent===null?'Not applicable':`${r.fidelity_percent}%`} · ${r.yes_count} / ${r.applicable_count} · ${escapeHtml(r.reviewer)} · ${formatDate(r.reviewed_at)} · <span class="${r.is_current?'ready':'off'}">${r.is_current?'Current':'Superseded'}</span></li>`).join('');
-  return `<section class="panel procedural-fidelity no-print"><p id="operations-fidelity" class="eyebrow">Intervention Delivery Fidelity</p><h2>MR Delivery Fidelity</h2><p>Did Mission: Reinforceable deliver the planned intervention components? Teacher mission completion and BSP implementation are separate outcomes.</p><div class="fidelity-summary">${stat('Daily Fidelity',s.daily_yes||0,s.daily_applicable||0)}${stat('Weekly Fidelity',s.weekly_yes||0,s.weekly_applicable||0)}${stat('Overall Fidelity',s.overall_yes||0,s.overall_applicable||0)}</div><p><strong>Reviews completed:</strong> ${s.daily_dates||0} daily dates · ${s.study_weeks||0} study weeks. Missing periods are not scored.</p><p class="neutral-note">Mission completion is participation data—not a procedural-fidelity failure. Qualtrics owns the Weekly Teacher Report.</p>${enabled?`<label>Review<select id="fidelity-scope"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label><div id="fidelity-form-wrap"></div>`:'<p class="off">Procedural fidelity logging begins when the participant enters the intervention phase.</p>'}<details class="review-history"><summary>Review history (${(f.history||[]).length})</summary>${history?`<ol>${history}</ol>`:'<p>No procedural-fidelity reviews recorded.</p>'}</details></section>`;
+  return `<section class="panel procedural-fidelity no-print"><p id="operations-fidelity" class="eyebrow">Intervention Delivery Fidelity</p><h2>MR Delivery Fidelity</h2><p>Score intervention delivery separately from teacher mission completion and BSP fidelity.</p><div class="fidelity-summary">${stat('Daily Fidelity',s.daily_yes||0,s.daily_applicable||0)}${stat('Weekly Fidelity',s.weekly_yes||0,s.weekly_applicable||0)}${stat('Overall Fidelity',s.overall_yes||0,s.overall_applicable||0)}</div><p><strong>Reviews completed:</strong> ${s.daily_dates||0} daily dates · ${s.study_weeks||0} study weeks. Missing periods are not scored.</p><p class="neutral-note">Mission completion is participation data, not a delivery-fidelity failure. Weekly reports use Qualtrics.</p>${enabled?`<label>Review<select id="fidelity-scope"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label><div id="fidelity-form-wrap"></div>`:'<p class="off">Procedural fidelity logging begins when the participant enters the intervention phase.</p>'}<details class="review-history"><summary>Review history (${(f.history||[]).length})</summary>${history?`<ol>${history}</ol>`:'<p>No procedural-fidelity reviews recorded.</p>'}</details></section>`;
 }
 function renderFidelityForm(){
  const scope=$('#fidelity-scope')?.value||'daily', monday=scope==='weekly';
@@ -1280,7 +1313,27 @@ async function start() {
   } catch (error) { $('#error-message').textContent = error.message || 'Please try again.'; show('error-view'); }
 }
 $('#login-form').addEventListener('submit', async event => { event.preventDefault(); const form = new FormData(event.currentTarget); const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) }); if (error) $('#login-error').textContent = 'Sign-in failed. Check your email and password.'; else start(); });
-async function signOut() { await state.client?.auth.signOut(); state.intakes = []; show('login-view'); }
-$('#sign-out').addEventListener('click', signOut); $('.sign-out-action').addEventListener('click', signOut); $('#retry').addEventListener('click', start); $('#back-home').addEventListener('click', renderHome); $('#print-intake').addEventListener('click', () => window.print());
+async function signOut() { await state.client?.auth.signOut(); clearResearchWorkspace(); state.selected=null;state.caseOperations=null;state.readiness=null;state.participantReadiness=null;state.fidelity=null;state.accounts={};state.communications={teacher_reminder_system_enabled:false,game_login_email_enabled:false};state.qaGameAccess={};state.qaLink='';state.baselineProbeEvents=[];resetMissionAuthoringState(state);state.authoringWorkspace=null; state.intakes = []; state.operations={cases:[],study_wide_tasks:[]}; state.testCases=[]; state.observationData=null; delete window.__mrResearchAdminState; for(const id of ['rw-preparation-board','rw-preparation-glance','participant-preparation-followups']){const el=document.getElementById(id);if(el){el._prepToken=null;el.innerHTML='';el.onclick=null;el.onchange=null;el.onsubmit=null;}} const measures=document.getElementById('rw-teacher-measures');if(measures){measures._tmToken=null;measures.innerHTML='';measures.onclick=null;measures.onchange=null;measures.onsubmit=null;} show('login-view'); }
+$('#sign-out').addEventListener('click', signOut); $('.sign-out-action').addEventListener('click', signOut); $('#retry').addEventListener('click', start); $('#back-home').addEventListener('click', ()=>{renderHome();if(!window.location.hash||!window.location.hash.includes('-section'))window.scrollTo({top:0,behavior:'instant'});}); $('#print-intake').addEventListener('click', () => window.print());
+bindResearchWorkspace({getState:()=>state,goHome:renderHome,openCase:(caseId,tab,stage,focus)=>{
+ const row=state.intakes.find(item=>item.converted_case_id===caseId);
+ if(!row){window.alert('No linked intake. Check the intake queue.');return;}
+ if(tab==='operations'){sessionStorage.setItem(`mr-research-operations-stage:${caseId}`,resolveParticipantStage(stage||'overview'));if(stage==='baseline')sessionStorage.setItem(`mr-research-observation-phase:${caseId}`,'baseline');else if(stage==='observations')sessionStorage.removeItem(`mr-research-observation-phase:${caseId}`);}
+ void openDetail(row.request_id,['operations','intake','game-creation'].includes(tab)?tab:'operations').then(()=>{
+  if(!focus||state.selected?.converted_case_id!==caseId||$('#detail-view').hidden)return;
+  const safeIds=['operations-enrollment','operations-prebaseline','operations-game-ready','participant-setup-details','operations-phase-decision','protocol-form'];
+  let target=safeIds.includes(focus)?document.getElementById(focus):Array.from(document.querySelectorAll('.checklist-form,.measure-form')).find(el=>el.dataset.key===focus);
+  if(!target)return;
+  if(focus==='operations-phase-decision')target.querySelector('details')?.setAttribute('open','');
+  if(target.tagName==='DETAILS')target.open=true;
+  for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+  target.scrollIntoView({behavior:'instant',block:'start'});
+ });
+}});
+window.addEventListener('mr-research-admin-refresh',async()=>{
+ if(window.__mrResearchAdminState!==state)return;
+ try{await loadIntakes();if(window.__mrResearchAdminState===state&&!$('#home-view').hidden)renderHome();}
+ catch(error){window.alert(error.message||'Could not refresh research records. Refresh before relying on readiness.');}
+});
 start();
 

@@ -1,9 +1,9 @@
 :root {
   color-scheme: light;
   --cream: #fbf7ed;
-  --navy: #152446;
+  --navy: var(--mr-research-navy, #10243f);
   --navy-soft: #243961;
-  --purple: #6c4298;
+  --purple: var(--mr-research-purple, #6d4bb3);
   --purple-pale: #eee7f6;
   --gold: #d5a62e;
   --ink: #26364a;

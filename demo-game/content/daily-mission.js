@@ -457,7 +457,7 @@
           "score": 5,
           "consequence": "Jordan keeps the pencil near the page but pauses when you move away. The next writing move is unclear.",
           "feedback": "Praise is positive, but nonspecific feedback misses the exact skill and next action.",
-          "wizard": "Name what worked.",
+          "wizard": "Name the specific action Jordan did well.",
           "next": "daily_step5_wobbly",
           "ending": null,
           "meta": {

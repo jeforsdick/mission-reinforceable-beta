@@ -17,7 +17,7 @@ export const COMPONENTS = {
 const addDays = (key, days) => { const d = new Date(`${key}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0,10); };
 export function isStudyDay(key) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key || '') || key < STUDY_START || key > STUDY_END || INELIGIBLE_DATES.has(key)) return false;
-  const day = new Date(`${key}T00:00:00Z`).getUTCDay(); return day >= 1 && day <= 5;
+  const date=new Date(`${key}T00:00:00Z`);if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==key)return false;const day=date.getUTCDay(); return day >= 1 && day <= 5;
 }
 export function weekStart(key) { const d = new Date(`${key}T00:00:00Z`).getUTCDay(); return addDays(key, -(d === 0 ? 6 : d - 1)); }
 export function weekHasStudyDay(monday) { return Array.from({length:5},(_,i)=>addDays(monday,i)).some(isStudyDay); }

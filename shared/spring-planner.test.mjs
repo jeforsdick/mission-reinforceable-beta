@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { monday, dateAdd, travelWarnings, coverage, mountSpringPlanner, escapeHtml, monthStart, shiftMonth, monthGrid, sameSchoolPair, replacementCandidates, activePlan, ioaReview, fieldworkToday } from './spring-planner.mjs';
+const a={id:'a',tier:1,teacher_initials:'AB',observation_date:'2027-01-05',planned_start:'09:00:00',planned_end:'09:30:00',school:'Example Elementary',phase:'baseline',purpose:'Initial',ioa_target:true,status:'open',state:'available',time_confirmed:false};
+const b={...a,id:'b',tier:2,teacher_initials:'CD',planned_start:'09:45:00',planned_end:'10:15:00',ioa_target:false};
+const c={...a,id:'c',tier:3,teacher_initials:'EF',school:'Another Elementary',observation_date:'2027-02-04'};
+assert.equal(monday(a.observation_date),'2027-01-04');
+assert.equal(dateAdd('2027-01-04',7),'2027-01-11');
+assert.equal(shiftMonth('2027-01-05',1),'2027-02-01');
+assert.equal(monthStart(a.observation_date),'2027-01-01');
+assert.equal(monthGrid('2027-01-01').length,25);
+assert.equal(monthGrid('2027-05-01')[0],'2027-05-03');
+assert.ok(monthGrid('2027-02-01').every(d=>![0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())));
+assert.equal(sameSchoolPair([a,b,c],a)[0].id,'b');
+assert.equal(sameSchoolPair([a,{...b,school:'Elsewhere'}],a).length,0);
+assert.equal(sameSchoolPair([a,{...b,planned_start:'09:30:00'}],a).length,0);
+assert.equal(travelWarnings([a,{...b,school:'Elsewhere'}]).length,1);
+assert.equal(travelWarnings([a,{...b,school:'Elsewhere',planned_start:'10:00:00',planned_end:'10:30:00'}]).length,0);
+assert.equal(coverage([a])[0].phases[0].target,1);
+assert.equal(escapeHtml('<script>'),'&lt;script&gt;');
+const listeners={},dialogContent={innerHTML:''};
+const dialog={open:false,querySelector(){return dialogContent;},showModal(){this.open=true;},close(){this.open=false;}};
+const root={innerHTML:'',addEventListener(type,cb){listeners[type]=cb;},querySelector(sel){return sel==='.mrp-dialog'?dialog:null;}};
+let called=[];
+const rpc=async(name,args)=>{called.push({name,args});return {data:{allowed:true,slots:[a,b,c]}};};
+await mountSpringPlanner(root,{rpc});
+assert.match(root.innerHTML,/Observation calendar/);
+assert.match(root.innerHTML,/January 2027/);
+assert.match(root.innerHTML,/AB.*Example Elementary/);
+assert.match(root.innerHTML,/CD.*Example Elementary/);
+assert.doesNotMatch(root.innerHTML,/EF.*Another Elementary/);
+listeners.click({target:{closest:()=>({dataset:{act:'event',id:'a'}})}});
+assert.equal(dialog.open,true);
+assert.match(dialogContent.innerHTML,/Sign up for both observations/);
+assert.match(dialogContent.innerHTML,/data-ids="a,b"/);
+assert.match(dialogContent.innerHTML,/Sign up for this observation only/);
+assert.equal(called.length,1,'click only opens details');
+listeners.click({target:{closest:()=>({dataset:{act:'request-pair',ids:'a,b'}})}});
+await new Promise(r=>setTimeout(r,0));
+assert.ok(called.some(c=>c.name==='research_spring_signup_change'&&c.args.action==='request'&&c.args.target_ids.join(',')==='a,b'));
+listeners.click({target:{closest:()=>({dataset:{act:'next'}})}});
+assert.match(root.innerHTML,/EF.*Another Elementary/);
+assert.doesNotMatch(root.innerHTML,/AB.*Example Elementary/);
+const denied={innerHTML:'',addEventListener(){},querySelector(){return null;}};
+await mountSpringPlanner(denied,{rpc:async()=>({data:{allowed:false,slots:[]}})});
+assert.match(denied.innerHTML,/sign-up access is not enabled/);
+console.log('Calendar grid, private labels, monthly navigation, same-school sign-up and access-state checks passed.');
+
+const researcherListeners={},researcherDialogBody={innerHTML:''};
+const researcherDialog={open:false,querySelector(){return researcherDialogBody;},showModal(){this.open=true;},close(){this.open=false;}};
+const researcherRoot={innerHTML:'',addEventListener(type,cb){researcherListeners[type]=cb;},querySelector(sel){return sel==='.mrp-dialog'?researcherDialog:null;}};
+let privilegedReads=0,previewWrites=0;
+const previewClient={rpc:async(name)=>{if(name==='is_research_admin')return {data:true};previewWrites++;return {data:null};},from(table){assert.equal(table,'research_spring_planner_slots');privilegedReads++;return {select(){return this},order(){return this},then(resolve){resolve({data:[{...a,status:'draft'},{...b,status:'hold'}]});}}}};
+await mountSpringPlanner(researcherRoot,previewClient,{researcherPreview:true});
+assert.match(researcherRoot.innerHTML,/Researcher preview/);
+assert.match(researcherRoot.innerHTML,/AB.*Example Elementary/);
+assert.match(researcherRoot.innerHTML,/CD.*Example Elementary/);
+assert.match(researcherRoot.innerHTML,/On hold/);
+assert.match(researcherRoot.innerHTML,/Manage calendar/);
+assert.equal(privilegedReads,1);
+researcherListeners.click({target:{closest:()=>({dataset:{act:'event',id:'a'}})}});
+assert.match(researcherDialogBody.innerHTML,/Researcher preview only/);
+assert.doesNotMatch(researcherDialogBody.innerHTML,/Sign up for this observation/);
+researcherListeners.click({target:{closest:()=>({dataset:{act:'request',id:'a'}})}});
+assert.equal(previewWrites,0);
+const unauthorizedPreview={innerHTML:'',addEventListener(){},querySelector(){return null;}};
+await mountSpringPlanner(unauthorizedPreview,{rpc:async()=>({data:false}),from(){throw Error('Must not query draft data without verified admin role')}},{researcherPreview:true});
+assert.match(unauthorizedPreview.innerHTML,/sign-up access is not enabled/);
+console.log('Verified researcher preview access and read-only behavior.');
+
+assert.equal(fieldworkToday(new Date('2027-01-06T01:00:00Z')),'2027-01-05');
+const cancelled={...a,id:'missed',status:'cancelled',disruption:{resolution:'pending'}};
+const historical={...a,id:'historical',observation_date:'2027-01-06',superseded_at:'2026-12-04',status:'cancelled'};
+const reservedPhase={...a,id:'next-phase',observation_date:'2027-01-12',phase:'intervention'};
+const blocked={...b,id:'other-school',observation_date:'2027-01-07',school:'Other Elementary',planned_start:'09:15:00',planned_end:'09:45:00'};
+assert.equal(activePlan(cancelled),false);
+assert.equal(activePlan(historical),false);
+assert.equal(activePlan({...a,live:{status:'needs_reschedule'}}),false);
+const candidates=replacementCandidates(cancelled,[cancelled,historical,reservedPhase,blocked],'2027-01-05');
+assert.equal(candidates[0].date,'2027-01-11');
+assert.ok(candidates.every(x=>x.date<'2027-01-12'));
+const review=ioaReview([a,cancelled,{...a,id:'approved',claim_status:'approved',observation_date:'2027-01-07'}],[{tier:1,phase:'baseline',finalized:4,formal_ioa:1,summary_only:1}],'2027-01-05')[0].phases[0];
+assert.equal(review.count,2);
+assert.equal(review.completed,4);
+assert.equal(review.formal,1);
+assert.equal(review.summaryOnly,1);
+assert.equal(review.actualGap,1);
+assert.equal(review.approved,1);
+assert.equal(review.remainingPriority,2);
+console.log('Disruption, replacement and distinct formal IOA checks passed.');
+
+
+// Approved reservations use the existing guarded assignment RPC, not a bypass.
+import {isApprovedUnlinked,reconcileApprovedAssignments} from './spring-assignment-sync.mjs';
+const candidate=(id,extra={})=>({...a,id,tier:1,teacher_initials:'AB',school:'Example Elementary',phase:'baseline',observation_date:'2027-01-05',status:'open',claim_status:'approved',claimed_by:'observer',time_confirmed:true,...extra});
+const plan=(tier,initials='AB',school='Example Elementary')=>({tier,teacher_initials:initials,school});
+const ref=(tier,initials='AB',phase='baseline')=>({tier,teacher_initials:initials,current_phase:phase,case_id:'real-'+tier});
+const readiness={today:'2027-01-05',plan_targets:[plan(1),plan(2),plan(3),plan(4),plan(5)],real_cases:[ref(1),ref(3,'AB','intervention'),ref(4,'XX'),ref(5),ref(5)]};
+const rowsToSync=[
+ candidate('ready'),candidate('server-block',{observation_date:'2027-01-06'}),candidate('no-case',{tier:2}),
+ candidate('wrong-phase',{tier:3}),candidate('wrong-identity',{tier:4}),candidate('duplicate-case',{tier:5}),
+ candidate('no-time',{time_confirmed:false}),candidate('past',{observation_date:'2027-01-04'}),candidate('invalid-date',{observation_date:'2027-02-30'}),
+ candidate('wrong-school',{school:'Other School'}),candidate('pending',{claim_status:'requested'}),candidate('unclaimed',{claimed_by:null}),
+ candidate('linked',{live_slot_id:'already'}),candidate('held',{status:'hold'}),candidate('disrupted',{disruption:{resolution:'pending'}}),candidate('superseded',{superseded_at:'2026-12-05'})
+];
+let syncCalls=[];
+const syncClient={rpc:async(name,args)=>{
+ syncCalls.push({name,args});
+ if(name==='research_admin_preparation_dashboard')return {data:readiness};
+ assert.equal(name,'research_admin_link_spring_slot');assert.equal(args.target_case_id,'real-1');assert.equal(args.allow_priority_solo,false);
+ return args.target_slot_id==='server-block'?{error:{message:'Required consent, eligibility, and measurement preparation must be documented before assignment'}}:{data:'live-ready'};
+}};
+const synced=await reconcileApprovedAssignments(syncClient,rowsToSync,{today:'2027-01-05'});
+assert.deepEqual(synced.created,[{planId:'ready',liveId:'live-ready'}]);
+assert.equal(synced.attempted,2);
+assert.equal(synced.waiting.get('server-block'),'Complete required participant preparation.');
+assert.equal(synced.waiting.get('no-case'),'Waiting for participant enrollment.');
+assert.match(synced.waiting.get('wrong-phase'),/baseline phase/);
+assert.match(synced.waiting.get('wrong-identity'),/matching participant/);
+assert.match(synced.waiting.get('duplicate-case'),/matching participant/);
+assert.match(synced.waiting.get('wrong-school'),/identity/);
+assert.match(synced.waiting.get('no-time'),/Confirm the observation time/);
+assert.match(synced.waiting.get('past'),/Past/);
+assert.match(synced.waiting.get('invalid-date'),/invalid/);
+assert.deepEqual(syncCalls.filter(c=>c.name==='research_admin_link_spring_slot').map(c=>c.args.target_slot_id),['ready','server-block']);
+assert.equal(isApprovedUnlinked(candidate('ready')),true);
+assert.equal(isApprovedUnlinked(candidate('pending',{claim_status:'requested'})),false);
+syncCalls=[];
+await reconcileApprovedAssignments(syncClient,[candidate('already-linked',{live_slot_id:'live-ready'})],{today:'2027-01-05'});
+assert.equal(syncCalls.length,0);
+let visibleForSync=true;
+const stopped=await reconcileApprovedAssignments({rpc:async()=>{visibleForSync=false;return {data:readiness};}},[candidate('ready')],{today:'2027-01-05',active:()=>visibleForSync});
+assert.equal(stopped.attempted,0);
+const unavailable=await reconcileApprovedAssignments({rpc:async()=>({error:{message:'no access'}})},[candidate('ready')],{today:'2027-01-05'});
+assert.equal(unavailable.attempted,0);assert.match(unavailable.waiting.get('ready'),/unavailable/);
+console.log('Approved reservation reconciliation: readiness, identity, guarded permissions, duplicate prevention and cancellation passed.');

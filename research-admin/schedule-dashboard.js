@@ -41,6 +41,8 @@ function labelTime(value) {
 
 var currentWeek = mondayOf();
 var dashboard = null;
+var loadGeneration=0;
+function calendarVisible(){return !document.getElementById('home-view')?.hidden&&!document.getElementById('rw-calendar')?.hidden;}
 
 function observerName(id) {
   var found = (dashboard.observers || []).find(function (o) { return o.id === id; });
@@ -132,7 +134,7 @@ function weeklySummary() {
 }
 
 function caseLabel(item) {
-  var label = item.study_id || item.case_code || "Case";
+  var label = (item.is_test!==true&&[1,2,3,4,5].includes(Number(item.protocol?.stagger_position))?"Dyad "+Number(item.protocol.stagger_position)+" · ":"")+(item.study_id || item.case_code || "Case");
   return item.is_test === true ? label + " · QA" : label;
 }
 
@@ -200,7 +202,10 @@ function renderCaseSetup(item) {
 function renderSlot(slot) {
   var secondary = slot.secondary_observer_id ? " + " + observerName(slot.secondary_observer_id) : "";
   var buttons = "";
-  if (slot.attendance_status === "unchecked" && slot.status !== "completed") {
+  var linkedPlan=(dashboard.plannerLinks||[]).find(function(p){return p.live_slot_id===slot.id;});
+  if (linkedPlan) {
+    buttons='<div class="slot-actions"><button type="button" class="mini-action" data-planner-slot="'+esc(linkedPlan.id)+'">Review in semester calendar</button></div>';
+  } else if (slot.attendance_status === "unchecked" && slot.status !== "completed") {
     buttons = '<div class="slot-actions">' +
       '<button class="mini-action" data-present="' + slot.id + '">Student present</button>' +
       '<button class="mini-action" data-absent="' + slot.id + '">Absent</button>' +
@@ -266,8 +271,8 @@ function render() {
   target.innerHTML =
     '<section class="panel schedule-panel">' +
     '<div class="section-heading schedule-heading">' +
-      '<div><p class="eyebrow">This Week</p><h2>Observation Command Center</h2>' +
-      '<p>Observation targets follow the design: Position 1 daily baseline; later tiers 3 → intermittent probes → 3; intervention approximately 3 days/week.</p></div>' +
+      '<div><p class="eyebrow">Official assignments</p><h2>Weekly observation schedule</h2>' +
+      '<p>Manage confirmed assignments and exceptions here. Use the semester calendar for reservations. Baseline: Dyad 1 daily; Dyads 2–5 3 initial → intermittent → 3 final probes. Review actual probe timing before changing phases.</p></div>' +
       '<div class="week-switcher"><button class="quiet" id="prev-week">←</button><strong>' +
       labelDay(days[0]) + '–' + labelDay(days[4]) +
       '</strong><button class="quiet" id="next-week">→</button></div>' +
@@ -373,6 +378,12 @@ function bind() {
     });
   });
 
+  target.querySelectorAll("[data-planner-slot]").forEach(function(button){
+    button.addEventListener("click",function(){
+      location.hash="calendar";
+      window.dispatchEvent(new CustomEvent("mr-open-planner-slot",{detail:{id:button.dataset.plannerSlot}}));
+    });
+  });
   target.querySelectorAll("[data-present]").forEach(function (button) {
     button.addEventListener("click", async function () {
       var result = await window.__mrResearchAdminClient.from("research_observation_schedule_slots")
@@ -397,17 +408,19 @@ function bind() {
 async function load() {
   var client = window.__mrResearchAdminClient;
   var state = window.__mrResearchAdminState;
-  if (!target || !client || !state) return;
-
+  if (!target || !client || !state || !calendarVisible()) return;
+  var generation=++loadGeneration;
   var start = isoDate(currentWeek);
   var end = isoDate(addDays(currentWeek, 4));
   var responses = await Promise.all([
     client.from("research_case_observation_schedule").select("*").eq("active", true),
     client.from("research_observation_schedule_slots").select("*").gte("observation_date", start).lte("observation_date", end).order("observation_date"),
     client.from("research_observer_clearance").select("*"),
-    client.rpc("research_admin_observer_training_dashboard")
+    client.rpc("research_admin_observer_training_dashboard"),
+    client.from("research_spring_planner_slots").select("id,live_slot_id").not("live_slot_id","is",null)
   ]);
-  var error = responses[0].error || responses[1].error || responses[2].error || responses[3].error;
+  if(generation!==loadGeneration||window.__mrResearchAdminState!==state||!calendarVisible())return;
+  var error = responses[0].error || responses[1].error || responses[2].error || responses[3].error || responses[4].error;
   if (error) {
     target.innerHTML = '<section class="panel schedule-panel"><p class="attention">Weekly schedule could not load: ' + esc(error.message) + '</p></section>';
     return;
@@ -421,10 +434,13 @@ async function load() {
     observers: state.observationData && state.observationData.observers ? state.observationData.observers : [],
     clearance: Object.fromEntries((responses[2].data || []).map(function (x) { return [x.observer_id, x.clearance_status]; })),
     training: responses[3].data || [],
+    plannerLinks: responses[4].data || [],
     state: state
   };
   render();
 }
 
-window.addEventListener("mr-research-admin-ready", load);
-if (window.__mrResearchAdminClient && window.__mrResearchAdminState) load();
+window.addEventListener("mr-research-page-activated",event=>{if(event.detail?.page==='calendar')void load();});
+window.addEventListener("mr-live-schedule-updated",()=>{if(calendarVisible())void load();});
+window.addEventListener("mr-research-workspace-cleared",()=>{loadGeneration++;dashboard=null;if(target)target.innerHTML='';});
+if(window.__mrResearchAdminState&&calendarVisible())void load();
