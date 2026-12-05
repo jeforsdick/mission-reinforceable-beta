@@ -16,7 +16,7 @@ const yes=(a,message)=>{assertions++;assert.ok(a,message);};
 let seq=1;
 const uid=()=> '5f1c7000-0000-4000-8000-'+String(seq++).padStart(12,'0');
 const marker='FICTIONAL-PRIVATE-SOURCE-TEXT-NEVER-EXPORT';
-const endOfStudy='2027-05-20';
+const endOfStudy='2027-05-25';
 const at=(d,h='18:00:00')=>d+'T'+h+'Z';
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const dow=d=>new Date(d+'T12:00:00Z').getUTCDay();
@@ -44,6 +44,8 @@ const event=(phase,d)=>({id:uid(),phase,effective_date:d,recorded_at:at(d)});
 const admin=(measure_key,d)=>({id:uid(),measure_key,status:'complete',completed_on:d,recorded_at:at(d),external_reference:marker});
 const dateSlots=(tier)=>tier===2?['14:00','14:30']:tier===3?['13:15','13:45']:tier===1?['11:40','12:10']:tier===4?['10:40','11:10']:['09:30','10:00'];
 const school=tier=>tier===2||tier===3?'Fictional paired school':'Fictional school '+tier;
+// Independent synthetic Denver wall-clock conversion (spring DST begins March 14, 2027).
+const utc=(d,t)=>new Date(Date.parse(d+'T'+t+':00Z')+(d<'2027-03-14'?7:6)*3600000).toISOString();
 const response=(c,measure,items,d,extra={})=>({id:uid(),case_id:c.id,study_id:c.study_id,measure,items,response_date:d,finished:true,revision_number:1,is_current:true,source_kind:'qualtrics',source_ref:marker,recorded_at:at(d),...extra});
 
 for(let i=0;i<5;i++){
@@ -93,7 +95,7 @@ for(let i=0;i<5;i++){
    // Raw independently scored checklist and partial intervals, with explicit missing intervals.
    const fidelity_scores=Object.fromEntries(targets.map((t,k)=>[t.id,k<teacher/10?'implemented':'not_implemented']));
    const interval_scores=[...Array(count).fill('occurred'),...Array(120-count-unobserved).fill('did_not_occur'),...Array(unobserved).fill('not_observed')];
-   const p=percent(count,120-unobserved),primary={id:uid(),case_id,slot_id:slot,observer_id:observers[0],observer_role:'primary',status:'submitted',observation_date:d,phase,target_routine_snapshot:marker,target_behavior_definition_snapshot:marker,fidelity_target_snapshot:targets,fidelity_scores,fidelity_opportunities:[],fidelity_outcomes:{},interval_seconds:15,interval_count:120,interval_scores,elapsed_seconds:1800,teacher_fidelity_percent:teacher,student_target_behavior_percent:p,started_at:at(d,'16:00:00'),collection_ended_at:at(d,'16:30:00'),submitted_at:at(d,'16:31:00')};
+   const p=percent(count,120-unobserved),primary={id:uid(),case_id,slot_id:slot,observer_id:observers[0],observer_role:'primary',status:'submitted',observation_date:d,phase,target_routine_snapshot:marker,target_behavior_definition_snapshot:marker,fidelity_target_snapshot:targets,fidelity_scores,fidelity_opportunities:[],fidelity_outcomes:{},interval_seconds:15,interval_count:120,interval_scores,elapsed_seconds:1800,teacher_fidelity_percent:teacher,student_target_behavior_percent:p,started_at:utc(d,start),collection_ended_at:utc(d,end),submitted_at:new Date(Date.parse(utc(d,end))+60000).toISOString()};
    const row={id:obs,case_id,observation_date:d,phase,session_number:j+1,baseline_measurement_role:phase==='baseline'?(j<3?'initial_series':j>=dates.length-3?'preintervention_series':'intermittent_probe'):null,primary_observer_id:observers[0],secondary_observer_id:pair?secondary:null,start_time:start+':00',end_time:end+':00',target_routine_snapshot:marker,target_behavior_definition_snapshot:marker};
    const summary={id:uid(),observation_id:obs,revision_number:1,teacher_fidelity_percent:teacher,student_target_behavior_percent:p,teacher_fidelity_ioa_percent:pair?100:null,student_behavior_ioa_percent:pair?100:null,recorded_at:at(d,'19:00:00')};
    data.observations.push(row);data.revisions.push(summary);data.raw.push(primary);
@@ -112,7 +114,7 @@ for(let i=0;i<5;i++){
  // A cancelled visit is an assignment record, not a finalized outcome or zero.
  const absent=ivDays.find(d=>!iv.includes(d));
  yes(absent);
- if(tier===2){addContext(absent,'student_absence');addContext(iv[7],'observer_issue');data.slots.push({id:uid(),case_id,observation_date:absent,status:'cancelled',attendance_status:'student_absent',reschedule_reason:marker,primary_observer_id:observers[0]});}
+ if(tier===2){addContext(absent,'student_absence');addContext(iv[5],'observer_issue');data.slots.push({id:uid(),case_id,observation_date:absent,status:'cancelled',attendance_status:'student_absent',reschedule_reason:marker,primary_observer_id:observers[0]});}
  const weekly=[...new Set(ivDays.map(weekStart))];
  for(const [j,d] of ivDays.entries()){
   if(j===1)data.availability.push({id:uid(),case_id,participant_id,study_date:d,reason:'teacher_unavailable',source:'daily_email',recorded_at:at(d)});
@@ -183,7 +185,8 @@ eq(travelWarnings(planner.filter(r=>r.observation_date===initial[0])).length,0);
 yes(coverage(planner).every(t=>t.phases.every(p=>p.planned===p.target)));
 const disrupted={...first,status:'cancelled',disruption:{reason:'student_absence',resolution:'pending'},live:{status:'needs_reschedule'}};
 eq(activePlan(disrupted),false);
-yes(replacementCandidates(disrupted,planner.map(r=>r.id===first.id?disrupted:r),initial[0]).every(r=>r.date>initial[0]));
+const replacements=replacementCandidates(disrupted,planner.map(r=>r.id===first.id?disrupted:r),initial[0]);
+yes(replacements.length>0);yes(replacements.every(r=>r.date>initial[0]));
 
 // Read-only transport stub exercising the actual export capture, including pagination, authorization, roster checks and case binding.
 function client({allow=true,failTable=null,wrongBinding=false}={}){
