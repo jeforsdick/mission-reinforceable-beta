@@ -81,6 +81,10 @@ jobs:
           node --test research-admin/teacher-measures.test.mjs
           node --test research-admin/study-integrity.test.mjs
           node --test research-admin/preparation.test.mjs
+          node --test research-admin/research-workspace-model.test.mjs
+          node --test research-admin/workspace-navigation.test.mjs
+          node --test shared/spring-planner.test.mjs
+          node --test shared/delivery-reliability.test.mjs
 
       - name: Replay clean local database
         run: ./scripts/replay-clean-supabase.sh

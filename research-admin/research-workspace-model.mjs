@@ -5,15 +5,31 @@ export const PAGES = Object.freeze([
  {id:'participants',label:'Participants',group:'Research',icon:'users',description:'Enrollment, preparation, and individual research records.'},
  {id:'calendar',label:'Calendar',group:'Research',icon:'calendar',description:'Semester planning, IOA reservations, and live assignments.'},
  {id:'research-data',label:'Research Data',group:'Research',icon:'chart',description:'Classroom outcomes and finalized observations.'},
+ {id:'teacher-measures',label:'Teacher Measures',group:'Research',icon:'clipboard',description:'Administration, coded responses and descriptive scoring.'},
  {id:'study-integrity',label:'Study Integrity',group:'Research',icon:'shield',description:'Protocol, reliability, and data-quality checks.'},
  {id:'observer-team',label:'Observer Team',group:'Research',icon:'team',description:'Training, qualification, and calibration.'},
  {id:'game-studio',label:'Game Studio',group:'Tools',icon:'game',description:'Intervention preparation, individualized content, and QA.'},
  {id:'data-exports',label:'Data & Exports',group:'Tools',icon:'download',description:'Research datasets and export readiness.'}
 ]);
-const ALIASES = Object.freeze({'today-section':'overview','study-overview-section':'participants','intake-queue-section':'participants','spring-planner-section':'calendar','weekly-schedule-section':'calendar','study-ioa-section':'study-integrity','observer-team-section':'observer-team','observer-calibration-section':'observer-team','observer-training-section':'observer-team','study-wide-tasks':'overview'});
-export function resolvePage(hash=''){
+const ALIASES = Object.freeze({
+ 'today-section':'overview','study-wide-tasks':'overview','rw-preparation-section':'participants','current-records-section':'participants','intake-queue-section':'participants','archived-records-section':'participants',
+ 'spring-planner-section':'calendar','weekly-schedule-section':'calendar','rw-teacher-measures-section':'teacher-measures','rw-export-center':'data-exports',
+ 'study-ioa-section':'study-integrity','rw-delivery-reliability-section':'study-integrity','observer-team-section':'observer-team','observer-calibration-section':'observer-team','observer-training-section':'observer-team','qa-case-tools':'game-studio','study-overview-section':'game-studio'
+});
+export function resolveRoute(hash=''){
  const key=String(hash).replace(/^#/,'');
- return PAGES.some(p=>p.id===key)?key:ALIASES[key]||'overview';
+ if(PAGES.some(p=>p.id===key))return {page:key,key,anchor:null};
+ if(Object.hasOwn(ALIASES,key))return {page:ALIASES[key],key,anchor:key};
+ return {page:'overview',key:'overview',anchor:null};
+}
+export function resolvePage(hash=''){return resolveRoute(hash).page;}
+export function createPageActivation(){
+ let visited=new Set(),previous=null;
+ return {
+  reset(){visited.clear();previous=null;},
+  invalidate(page){visited.delete(page);},
+  enter(page){const result={first:!visited.has(page),changed:previous!==page};visited.add(page);previous=page;return result;}
+ };
 }
 // Researcher-confirmed working specification; not an IRB approval record or a new launch gate.
 export const WORKING_PROTOCOL=Object.freeze({

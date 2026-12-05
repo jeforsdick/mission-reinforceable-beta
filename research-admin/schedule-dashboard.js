@@ -41,6 +41,8 @@ function labelTime(value) {
 
 var currentWeek = mondayOf();
 var dashboard = null;
+var loadGeneration=0;
+function calendarVisible(){return !document.getElementById('home-view')?.hidden&&!document.getElementById('rw-calendar')?.hidden;}
 
 function observerName(id) {
   var found = (dashboard.observers || []).find(function (o) { return o.id === id; });
@@ -269,8 +271,8 @@ function render() {
   target.innerHTML =
     '<section class="panel schedule-panel">' +
     '<div class="section-heading schedule-heading">' +
-      '<div><p class="eyebrow">This Week</p><h2>Observation Command Center</h2>' +
-      '<p>Observation targets follow the design: Position 1 daily baseline; later tiers 3 → intermittent probes → 3; intervention approximately 3 days/week.</p></div>' +
+      '<div><p class="eyebrow">Official assignments</p><h2>Weekly observation schedule</h2>' +
+      '<p>Use the semester plan for reservations. This view manages official live observation slots and exceptions; the recorded phase and actual observation determine research status.</p></div>' +
       '<div class="week-switcher"><button class="quiet" id="prev-week">←</button><strong>' +
       labelDay(days[0]) + '–' + labelDay(days[4]) +
       '</strong><button class="quiet" id="next-week">→</button></div>' +
@@ -406,8 +408,8 @@ function bind() {
 async function load() {
   var client = window.__mrResearchAdminClient;
   var state = window.__mrResearchAdminState;
-  if (!target || !client || !state) return;
-
+  if (!target || !client || !state || !calendarVisible()) return;
+  var generation=++loadGeneration;
   var start = isoDate(currentWeek);
   var end = isoDate(addDays(currentWeek, 4));
   var responses = await Promise.all([
@@ -417,6 +419,7 @@ async function load() {
     client.rpc("research_admin_observer_training_dashboard"),
     client.from("research_spring_planner_slots").select("id,live_slot_id").not("live_slot_id","is",null)
   ]);
+  if(generation!==loadGeneration||window.__mrResearchAdminState!==state||!calendarVisible())return;
   var error = responses[0].error || responses[1].error || responses[2].error || responses[3].error || responses[4].error;
   if (error) {
     target.innerHTML = '<section class="panel schedule-panel"><p class="attention">Weekly schedule could not load: ' + esc(error.message) + '</p></section>';
@@ -437,6 +440,7 @@ async function load() {
   render();
 }
 
-window.addEventListener("mr-research-admin-ready", load);
-window.addEventListener("mr-live-schedule-updated", load);
-if (window.__mrResearchAdminClient && window.__mrResearchAdminState) load();
+window.addEventListener("mr-research-page-activated",event=>{if(event.detail?.page==='calendar')void load();});
+window.addEventListener("mr-live-schedule-updated",()=>{if(calendarVisible())void load();});
+window.addEventListener("mr-research-workspace-cleared",()=>{loadGeneration++;dashboard=null;if(target)target.innerHTML='';});
+if(window.__mrResearchAdminState&&calendarVisible())void load();

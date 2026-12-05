@@ -15,9 +15,15 @@ function showMessage(message) {
   target.innerHTML = `<section class="panel observer-training-panel"><p class="eyebrow">Observer Training</p><p>${escapeHtml(message)}</p></section>`;
 }
 
+let trainingGeneration=0;
+function trainingVisible(){return !document.getElementById('home-view')?.hidden&&!document.getElementById('rw-observer-team')?.hidden;}
 async function loadDashboard(client) {
-  if (!target) return;
+  const state=window.__mrResearchAdminState;
+  if(!target||!state||!trainingVisible())return;
+  const generation=++trainingGeneration;
+  const active=()=>generation===trainingGeneration&&window.__mrResearchAdminState===state&&trainingVisible();
   const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if(!active())return;
   if (sessionError || !session) {
     target.innerHTML = "";
     return;
@@ -29,6 +35,7 @@ async function loadDashboard(client) {
     .eq("id", session.user.id)
     .maybeSingle();
 
+  if(!active())return;
   if (profileError || !profile || profile.role !== "research_admin" || profile.active !== true) {
     target.innerHTML = "";
     return;
@@ -44,6 +51,7 @@ async function loadDashboard(client) {
     client.from("research_observer_clearance").select("observer_id,clearance_status,cleared_at")
   ]);
 
+  if(!active())return;
   const error = attempts.error || feedback.error || questions.error || roster.error || clearances.error;
   if (error) {
     showMessage("Training submissions could not be loaded. Refresh Research Admin and try again.");
@@ -89,8 +97,7 @@ target?.addEventListener("click", async (event) => {
       clearButton.disabled = false;
       return;
     }
-    await loadDashboard(client);
-    window.dispatchEvent(new CustomEvent("mr-research-admin-ready"));
+    window.dispatchEvent(new CustomEvent('mr-research-admin-refresh'));
     return;
   }
 
@@ -104,5 +111,6 @@ target?.addEventListener("click", async (event) => {
   if (panel.open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
-window.addEventListener("mr-research-admin-ready", start);
-if (window.__mrResearchAdminClient && window.__mrResearchAdminState) start();
+window.addEventListener("mr-research-page-activated",event=>{if(event.detail?.page==='observer-team')start();});
+window.addEventListener("mr-research-workspace-cleared",()=>{trainingGeneration++;if(target)target.innerHTML='';});
+if(window.__mrResearchAdminClient&&window.__mrResearchAdminState&&trainingVisible())start();

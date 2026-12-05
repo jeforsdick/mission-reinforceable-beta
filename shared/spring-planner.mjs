@@ -295,7 +295,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!adminView()||busy)return;busy=true;message='Saving review…';root.querySelector('.mrp-dialog')?.close();render();
   try{const res=await client.rpc(rpc,args);if(res.error)throw res.error;message=success;}
   catch(err){message=err.message||'Could not save review.';}
-  finally{busy=false;if(active())await reload();window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}
+  finally{busy=false;if(active()){await reload();if(active()&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}}
  }
  function showEdit(r){
   const dialog=root.querySelector('.mrp-dialog'),body=dialog.querySelector('.mrp-dialog-content');
@@ -316,7 +316,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(result.error)throw result.error;
    message=adminView()?'Planning update saved.':a==='release'?'Request withdrawn.':'Sign-up request sent. The researcher will confirm your reservation.';
   }catch(err){message=err.message||'Could not save. Please try again.';}
-  finally{busy=false;if(active())await reload();}
+  finally{busy=false;if(active()){await reload();if(active()&&adminView()&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}}
  }
  async function officialChange(action,id,extra={}){
   if(!adminView()||busy||!id)return;
@@ -328,7 +328,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(res.error)throw res.error;
    message=action==='link'?'Official assignment created. Confirm attendance on the observation day.':action==='student_present'?'Attendance confirmed. The official observer session is enabled.':'Absence recorded. Review rescheduling and notify the observer.';
   }catch(err){message=err.message||'Could not update official assignment.';}
-  finally{busy=false;if(active())await reload();window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}
+  finally{busy=false;if(active()){await reload();if(active()&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));}}
  }
  function setMonth(next){
   if(next<FIRST_MONTH||next>LAST_MONTH)return;

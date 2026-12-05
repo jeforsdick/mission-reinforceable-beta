@@ -28,9 +28,9 @@ export function measuresMarkup(dashboard,{filter='all',includeArchived=false}={}
  '<div class="tm-controls"><label>Participant <select data-tm-case>'+option('all','All records',filter==='all')+cases.map(c=>option(c.case_id,c.study_id+(c.archived?' · Archived':''),filter===c.case_id)).join('')+'</select></label><label class="tm-check"><input type="checkbox" data-tm-archived '+(includeArchived?'checked':'')+'> Include archived real study records</label></div>'+
  '<p class="tm-note">Scoring: TSES short-form factor means (1–9); URP-IR six factor means (1–6), reverse items 9 and 19. Lower system-support scores indicate greater independent implementation ability. No URP overall composite. Weekly ratings are seven separate items. Incomplete factor means are blank under the proposed complete-item convention; skipped items are preserved. Scoring version '+e(SCORING_VERSION)+'.</p>'+
  (all.length?table(['Study code','Measure / occasion','Administration','Coded response','Review'],all.map(x=>[
- e(x.c.study_id)+(x.c.archived?' <small>Archived</small>':''),e(x.occasion),e(x.admin)+(x.completedOn?'<small>'+e(x.completedOn)+'</small>':''),
+ e(x.c.study_id)+(x.c.archived?' <small>Archived</small>':''),e(x.occasion),e(x.due===false&&!x.response&&x.admin==='pending'&&x.measure!=='weekly_teacher_report'?'Not due':x.admin)+(x.completedOn?'<small>'+e(x.completedOn)+'</small>':''),
  x.externalOnly?'Qualitative record held separately':e(responseState(x.response))+responseDetails(x.response),
- x.externalOnly?'Review secure interview reference':(x.warnings||[]).map(w=>'<p class="tm-warning">'+e(w)+'</p>').join('')+(x.admin==='complete'&&!x.response?'<p class="tm-warning">Reconcile source response</p>':'')+(x.response&&x.admin!=='complete'?'<p class="tm-warning">Review administration record</p>':'')+(x.response&&!x.response.finished?'<p class="tm-warning">Partial response retained</p>':'')+(x.response&&x.completedOn&&x.completedOn!==x.response.response_date?'<p class="tm-warning">Completion date differs</p>':'')+'<button type="button" class="quiet" data-rw-case="'+e(x.c.case_id)+'" data-rw-tab="operations" data-rw-stage="measures">Open record</button>'
+ x.externalOnly?'Review secure interview reference':(x.warnings||[]).map(w=>'<p class="tm-warning">'+e(w)+'</p>').join('')+(x.admin==='complete'&&!x.response?'<p class="tm-warning">Reconcile source response</p>':'')+(x.response&&x.admin!=='complete'?'<p class="tm-warning">Review administration record</p>':'')+(x.response&&!x.response.finished?'<p class="tm-warning">Partial response retained</p>':'')+(x.response&&x.completedOn&&x.completedOn!==x.response.response_date?'<p class="tm-warning">Completion date differs</p>':'')+(x.c.archived?'<p class="rw-note">Archived research record</p>':'<button type="button" class="quiet" data-rw-case="'+e(x.c.case_id)+'" data-rw-tab="operations" data-rw-stage="measures">Open record</button>')
  ])):'<p class="rw-empty">No eligible coded study records. Test cases are not included.</p>')+
  '<details class="tm-history"><summary>TSES descriptive pre/post change</summary><p class="rw-note">Difference = post minus pre. No causal or inferential conclusions are calculated.</p>'+
  (shown.some(c=>changeScores(c,dashboard).length)?table(['Study code','Subscale','Pre','Post','Change'],shown.flatMap(c=>changeScores(c,dashboard).map(s=>[e(c.study_id),e(s.label),fmt(s.pre),fmt(s.post),fmt(s.change)]))):'<p>No paired TSES responses yet.</p>')+'</details>'+
@@ -58,8 +58,27 @@ function previewMarkup(preview,measure,excluded){
 }
 export function mountTeacherMeasures(root,state,{onUpdate=()=>{}}={}){
  if(!root)return;
- const token=Symbol();root._tmToken=token;let dashboard=null,busy=false,measure='tses_pre',source='qualtrics',metadataRows=2,rows=null,mapping={},preview=null,excluded=new Set(),filter='all',includeArchived=false,message='';
+ const token=Symbol();root._tmToken=token;let dashboard=null,busy=false,loadingFile=false,measure='tses_pre',source='qualtrics',metadataRows=2,rows=null,mapping={},preview=null,excluded=new Set(),filter='all',includeArchived=false,message='';
  const active=()=>root._tmToken===token&&window.__mrResearchAdminState===state;
+ function applyRequestedCase(){
+  const requested=root._tmRequestedCase;if(!requested||!dashboard)return;
+  const c=dashboard.cases?.find(x=>x.case_id===requested);
+  if(c){filter=c.case_id;if(c.archived)includeArchived=true;}
+  root._tmRequestedCase=null;
+ }
+ root._tmFocusCase=caseId=>{
+  if(!active())return;root._tmRequestedCase=caseId;applyRequestedCase();
+  const el=root.querySelector('[data-tm-dashboard]');if(dashboard&&el)el.innerHTML=measuresMarkup(dashboard,{filter,includeArchived});
+ };
+ root._tmCanLeave=()=>{
+  if(!active())return true;
+  if(busy||loadingFile){window.alert('Finish loading or saving the current import before leaving Teacher Measures.');return false;}
+  return !rows||window.confirm('Discard the unsaved CSV import and leave Teacher Measures?');
+ };
+ root._tmDiscardDraft=()=>{
+  if(!active()||busy||loadingFile||!rows)return;
+  rows=null;mapping={};preview=null;excluded=new Set();message='Unsaved CSV import discarded.';draw();
+ };
  const status=()=>root.querySelector('[data-tm-status]');
  const setMessage=msg=>{message=msg;const el=status();if(el)el.textContent=msg;};
  function draw(){
@@ -74,11 +93,11 @@ export function mountTeacherMeasures(root,state,{onUpdate=()=>{}}={}){
  async function refresh(){
   if(!active())return;
   root.innerHTML='<p class="rw-note">Loading coded teacher measure records…</p>';
-  try{dashboard=await rpc(state.client,'research_admin_teacher_measures_dashboard');if(active())draw();}
+  try{dashboard=await rpc(state.client,'research_admin_teacher_measures_dashboard');if(active()){applyRequestedCase();draw();}}
   catch{if(active())root.innerHTML='<p role="alert">Teacher measure evidence unavailable. No import or scoring determination made.</p><button type="button" class="quiet" data-tm-refresh>Retry</button>';}
  }
  root.onchange=async ev=>{
-  if(!active()||busy)return;
+  if(!active()||busy||loadingFile)return;
   const t=ev.target;
   if(t.matches('[data-tm-case]')){filter=t.value;root.querySelector('[data-tm-dashboard]').innerHTML=measuresMarkup(dashboard,{filter,includeArchived});return;}
   if(t.matches('[data-tm-archived]')){includeArchived=t.checked;filter='all';root.querySelector('[data-tm-dashboard]').innerHTML=measuresMarkup(dashboard,{filter,includeArchived});return;}
@@ -87,14 +106,15 @@ export function mountTeacherMeasures(root,state,{onUpdate=()=>{}}={}){
   if(t.matches('[data-tm-meta]')){metadataRows=Number(t.value);excluded=new Set();invalidate();return;}
   if(t.matches('[data-tm-map]')){if(t.value==='')delete mapping[t.dataset.tmMap];else mapping[t.dataset.tmMap]=Number(t.value);invalidate();return;}
   if(t.matches('[data-tm-file]')){
-   const file=t.files?.[0];if(!file)return;
+   const file=t.files?.[0];if(!file)return;loadingFile=true;
    try{if(file.size>3000000)throw Error('Choose a coded CSV under 3 MB.');const parsed=parseCsv(await file.text());if(!active())return;rows=parsed;mapping=suggestedMapping(measure,rows[0]);preview=null;excluded=new Set();message='CSV loaded locally. Review column mapping and metadata rows.';draw();}
-   catch(err){rows=null;mapping={};preview=null;excluded=new Set();message=err.message;draw();}
+   catch(err){if(active()){rows=null;mapping={};preview=null;excluded=new Set();message=err.message;draw();}}
+   finally{loadingFile=false;}
   }
  };
  root.onclick=ev=>{
-  if(!active()||busy)return;
-  if(ev.target.closest('[data-tm-refresh]')){rows=null;mapping={};preview=null;excluded=new Set();void refresh();return;}
+  if(!active()||busy||loadingFile)return;
+  if(ev.target.closest('[data-tm-refresh]')){if(rows&&!window.confirm('Discard the unsaved CSV import and refresh saved responses?'))return;rows=null;mapping={};preview=null;excluded=new Set();void refresh();return;}
   if(ev.target.closest('[data-tm-template]')){
    const headers=fieldsFor(measure).map(([k])=>/^q\d+$/.test(k)?'item_'+k.slice(1):k);
    download('MR-'+measure+'-coded-template.csv',[headers]);return;
