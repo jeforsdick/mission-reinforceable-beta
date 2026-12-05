@@ -1,5 +1,5 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-dyads1";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-auto1";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -852,6 +852,7 @@ document.querySelectorAll(".open-training-link").forEach((link)=>link.addEventLi
 $("sign-out").addEventListener("click",signOut);
 $("unauthorized-signout").addEventListener("click",signOut);
 $("back-to-schedule").addEventListener("click",loadPortal);
+$("refresh-assigned-sessions").addEventListener("click",()=>{if(!$("portal-view").hidden)void loadPortal();});
 $("submitted-back").addEventListener("click",loadPortal);
 $("test-live-cue").addEventListener("click",beep);
 $("start-live-observation").addEventListener("click",beginCollection);

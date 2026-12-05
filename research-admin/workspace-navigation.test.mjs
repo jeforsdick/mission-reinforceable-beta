@@ -23,7 +23,7 @@ assert.match(admin,/const qa=\(state\.testCases\|\|\[\]\)\.filter\(item=>item\.i
 assert.match(admin,/clearResearchWorkspace\(\)/);
 assert.match(schedule,/mr-research-page-activated/);
 assert.match(training,/mr-research-admin-refresh/);
-assert.match(bootstrap,/event\.detail\?\.page==='calendar'&&event\.detail\.first/);
+assert.match(bootstrap,/event\.detail\?\.page==='calendar'&&\(event\.detail\.first\|\|event\.detail\.changed\)/);
 assert.doesNotMatch(source,/renderOverview\(state,cases\);renderParticipants\(state,cases\);renderData/);
 
 // Real workspace renderer in a lightweight DOM fixture. All data are fictional; no live RPCs.

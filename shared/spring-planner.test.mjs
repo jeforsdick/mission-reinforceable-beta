@@ -87,3 +87,49 @@ assert.equal(review.actualGap,1);
 assert.equal(review.approved,1);
 assert.equal(review.remainingPriority,2);
 console.log('Disruption, replacement and distinct formal IOA checks passed.');
+
+
+// Approved reservations use the existing guarded assignment RPC, not a bypass.
+import {isApprovedUnlinked,reconcileApprovedAssignments} from './spring-assignment-sync.mjs';
+const candidate=(id,extra={})=>({...a,id,tier:1,teacher_initials:'AB',school:'Example Elementary',phase:'baseline',observation_date:'2027-01-05',status:'open',claim_status:'approved',claimed_by:'observer',time_confirmed:true,...extra});
+const plan=(tier,initials='AB',school='Example Elementary')=>({tier,teacher_initials:initials,school});
+const ref=(tier,initials='AB',phase='baseline')=>({tier,teacher_initials:initials,current_phase:phase,case_id:'real-'+tier});
+const readiness={today:'2027-01-05',plan_targets:[plan(1),plan(2),plan(3),plan(4),plan(5)],real_cases:[ref(1),ref(3,'AB','intervention'),ref(4,'XX'),ref(5),ref(5)]};
+const rowsToSync=[
+ candidate('ready'),candidate('server-block',{observation_date:'2027-01-06'}),candidate('no-case',{tier:2}),
+ candidate('wrong-phase',{tier:3}),candidate('wrong-identity',{tier:4}),candidate('duplicate-case',{tier:5}),
+ candidate('no-time',{time_confirmed:false}),candidate('past',{observation_date:'2027-01-04'}),candidate('invalid-date',{observation_date:'2027-02-30'}),
+ candidate('wrong-school',{school:'Other School'}),candidate('pending',{claim_status:'requested'}),candidate('unclaimed',{claimed_by:null}),
+ candidate('linked',{live_slot_id:'already'}),candidate('held',{status:'hold'}),candidate('disrupted',{disruption:{resolution:'pending'}}),candidate('superseded',{superseded_at:'2026-12-05'})
+];
+let syncCalls=[];
+const syncClient={rpc:async(name,args)=>{
+ syncCalls.push({name,args});
+ if(name==='research_admin_preparation_dashboard')return {data:readiness};
+ assert.equal(name,'research_admin_link_spring_slot');assert.equal(args.target_case_id,'real-1');assert.equal(args.allow_priority_solo,false);
+ return args.target_slot_id==='server-block'?{error:{message:'Required consent, eligibility, and measurement preparation must be documented before assignment'}}:{data:'live-ready'};
+}};
+const synced=await reconcileApprovedAssignments(syncClient,rowsToSync,{today:'2027-01-05'});
+assert.deepEqual(synced.created,[{planId:'ready',liveId:'live-ready'}]);
+assert.equal(synced.attempted,2);
+assert.equal(synced.waiting.get('server-block'),'Complete required participant preparation.');
+assert.equal(synced.waiting.get('no-case'),'Waiting for participant enrollment.');
+assert.match(synced.waiting.get('wrong-phase'),/baseline phase/);
+assert.match(synced.waiting.get('wrong-identity'),/matching participant/);
+assert.match(synced.waiting.get('duplicate-case'),/matching participant/);
+assert.match(synced.waiting.get('wrong-school'),/identity/);
+assert.match(synced.waiting.get('no-time'),/Confirm the observation time/);
+assert.match(synced.waiting.get('past'),/Past/);
+assert.match(synced.waiting.get('invalid-date'),/invalid/);
+assert.deepEqual(syncCalls.filter(c=>c.name==='research_admin_link_spring_slot').map(c=>c.args.target_slot_id),['ready','server-block']);
+assert.equal(isApprovedUnlinked(candidate('ready')),true);
+assert.equal(isApprovedUnlinked(candidate('pending',{claim_status:'requested'})),false);
+syncCalls=[];
+await reconcileApprovedAssignments(syncClient,[candidate('already-linked',{live_slot_id:'live-ready'})],{today:'2027-01-05'});
+assert.equal(syncCalls.length,0);
+let visibleForSync=true;
+const stopped=await reconcileApprovedAssignments({rpc:async()=>{visibleForSync=false;return {data:readiness};}},[candidate('ready')],{today:'2027-01-05',active:()=>visibleForSync});
+assert.equal(stopped.attempted,0);
+const unavailable=await reconcileApprovedAssignments({rpc:async()=>({error:{message:'no access'}})},[candidate('ready')],{today:'2027-01-05'});
+assert.equal(unavailable.attempted,0);assert.match(unavailable.waiting.get('ready'),/unavailable/);
+console.log('Approved reservation reconciliation: readiness, identity, guarded permissions, duplicate prevention and cancellation passed.');

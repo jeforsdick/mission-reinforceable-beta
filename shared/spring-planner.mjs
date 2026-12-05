@@ -100,7 +100,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
  if(!root||!client)return;
  if(root._mrPlannerAbort)root._mrPlannerAbort.abort();
  const controller=new AbortController(),token=Symbol('planner');root._mrPlanner=token;root._mrPlannerAbort=controller;
- let rows=[],allRows=[],disruptions=[],notices=[],formalProgress=[],members=[],roster=[],month=FIRST_MONTH,preview=researcherPreview,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='',loading=false,assignmentWaiting=new Map();
+ let rows=[],allRows=[],disruptions=[],notices=[],formalProgress=[],members=[],roster=[],month=FIRST_MONTH,preview=researcherPreview,mine=false,priority=false,school='',mobileDay='',message='',busy=false,allowed=true,detailId='',loading=false,assignmentWaiting=new Map(),assignmentSummary='';
  const active=()=>root._mrPlanner===token&&!controller.signal.aborted;
  const adminView=()=>admin&&!preview;
  const state=r=>r.disruption?(r.disruption.resolution==='pending'?'needs_reschedule':r.disruption.resolution==='replacement_planned'?'replaced':'reviewed_skip'):r.live_slot_id?(r.live?.status==='needs_assignment'?'awaiting_attendance':(['confirmed','completed','needs_reschedule','cancelled'].includes(r.live?.status)?r.live.status:'linked')):adminView()?(r.status==='open'?(r.claim_status||'available'):r.status):preview?(r.status==='hold'?'hold':r.claimed_by?'filled':'available'):r.state;
@@ -169,8 +169,8 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
     if(!active())return;
     const pending=rows.filter(isApprovedUnlinked).length;
     const summary=(linked?linked+' assignment'+(linked===1?'':'s')+' created. ':'')+(pending?pending+' approved reservation'+(pending===1?'':'s')+' waiting.':'');
-    if(summary)message=(message&&message!=='Saving…'?message+' ':'')+summary;
-   }else assignmentWaiting=new Map();
+    assignmentSummary=summary;
+   }else {assignmentWaiting=new Map();assignmentSummary='';}
    if(!active())return;
    if(!mobileDay||monthStart(mobileDay)!==month)mobileDay=monthRows()[0]?.observation_date||monthGrid(month).find(d=>monthStart(d)===month)||month;
    render();
@@ -235,7 +235,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    '<div class="mrp-filter-group"><select aria-label="Filter by school" data-filter="school">'+opt('','All schools',school)+schoolNames.map(s=>opt(s,s,school)).join('')+'</select><label class="mrp-check"><input type="checkbox" data-filter="priority" '+(priority?'checked':'')+'> Priority IOA only</label></div></div>'+
    '<div class="mrp-calendar-sub"><div class="mrp-legend"><span><i class="mrp-legend-dot priority"></i>Priority IOA</span><span><i class="mrp-legend-dot available"></i>'+ (adminView()?'Draft / open':'Available')+'</span><span><i class="mrp-legend-dot booked"></i>Reserved</span><span><i class="mrp-legend-dot held"></i>'+ (adminView()||researcherPreview?'On hold':'Filled')+'</span></div>'+
    '<span class="mrp-calendar-count">'+slots.length+' observations'+(!adminView()?' · '+count+' priority open':'')+'</span></div>'+
-   '<div class="mrp-message" role="status" aria-live="polite">'+e(message)+'</div>'+
+   '<div class="mrp-message" role="status" aria-live="polite">'+e([message,assignmentSummary].filter(Boolean).join(' '))+'</div>'+
    '<div class="mrp-calendar" aria-label="'+e(monthName(month))+' calendar"><div class="mrp-weekdays">'+['Mon','Tue','Wed','Thu','Fri'].map(d=>'<div>'+d+'</div>').join('')+'</div><div class="mrp-grid">'+monthGrid(month).map(d=>dayCell(d,byDate.get(d))).join('')+'</div></div>'+
    '<section class="mrp-mobile-agenda"><h3>'+e(shortDate(mobileDay))+'</h3><div>'+ (dayRows.length?dayRows.map(event).join(''):'<p>No observations scheduled.</p>')+'</div></section>'+
    '<p class="mrp-calendar-foot">'+(adminView()?'No Friday observations. Draft slots do not enable collection.':'Monday–Thursday. Approved assignments appear in My Confirmed Sessions.')+'</p>'+
@@ -296,7 +296,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(peers.length){const pair=[r,peers[0]].sort((a,b)=>a.planned_start.localeCompare(b.planned_start));actions='<div class="mrp-pair"><strong>Same-school double observation</strong><p>'+pair.map(x=>e(initials(x)+' · '+timeRange(x))).join('<br>')+'</p><small>60 minutes of observation, plus classroom transition.</small></div>'+btn('Sign up for both observations','request-pair','data-ids="'+e(pair.map(x=>x.id).join(','))+'"')+btn('Sign up for this observation only','request',attrs,true);}
    else actions=btn('Sign up for this observation','request',attrs);
   }else if(s==='requested')actions=btn('Withdraw request','release',attrs,true);
-  else if(s==='approved')actions='<p>Approved. Your assignment appears in My Confirmed Sessions once ready. Contact the researcher to change this reservation.</p><a class="mrp-button mrp-outline" href="#my-schedule">My Confirmed Sessions</a>';
+  else if(s==='approved')actions='<p>Approved. Your assignment appears in My Confirmed Sessions once ready. Contact the researcher to change this reservation.</p><button type="button" class="mrp-button mrp-outline" data-act="my-schedule">My Confirmed Sessions</button>';
   else actions='<p>This observation is already reserved.</p>';
   if(!preview&&s==='approved'&&r.time_confirmed&&!r.live_slot_id)actions+=btn('Add to my calendar','calendar',attrs,true);
   body.innerHTML='<div class="mrp-dialog-head"><div><p class="mrp-kicker">'+e(shortDate(r.observation_date))+'</p><h3 id="mrp-dialog-title">'+e(initials(r))+' · '+e(r.school)+'</h3></div><button type="button" class="mrp-close" data-act="close" aria-label="Close">×</button></div>'+
@@ -364,11 +364,12 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   const a=b.dataset.act,id=b.dataset.id;
   if(a==='prev'||a==='next'){setMonth(shiftMonth(month,a==='prev'?-1:1));return;}
   if(a==='day'){mobileDay=b.dataset.value;render();return;}
-  if(a==='refresh'){reload();return;}
+  if(a==='refresh'){message='';reload();return;}
   if(a==='mine'){mine=!mine;priority=false;school='';render();return;}
-  if(a==='preview'&&admin&&!researcherPreview){preview=!preview;mine=false;priority=false;school='';render();return;}
+  if(a==='preview'&&admin&&!researcherPreview){preview=!preview;mine=false;priority=false;school='';render();if(!preview)void reload();return;}
   if(a==='event'){showDetail(id);return;}
   if(a==='close'){root.querySelector('.mrp-dialog')?.close();detailId='';return;}
+  if(a==='my-schedule'&&!adminView()&&!preview){root.querySelector('.mrp-dialog')?.close();document.getElementById('my-schedule')?.scrollIntoView({block:'start'});return;}
   if(a==='attendance-present'&&adminView()){void officialChange('student_present',id);return;}
   if(a==='attendance-absent'&&adminView()){const r=rows.find(x=>x.id===id);if(r)openDisruption(r,'student_absence');return;}
   if(a==='disrupt'&&adminView()){const r=rows.find(x=>x.id===id);if(r)openDisruption(r);return;}

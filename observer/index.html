@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/assets/site/site.css">
   <link rel="stylesheet" href="/observer/observer.css?v=20261205-copy2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261205-dyads1"></script>
+  <script type="module" src="/observer/observer.js?v=20261205-auto1"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-copy2">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -76,8 +76,8 @@
 
         <section id="my-schedule" class="observer-card">
           <div class="section-heading">
-            <div><p class="eyebrow">My Schedule</p><h2>Assigned observation sessions</h2></div>
-            <p>Confirmed assignments only. Sign-up requests do not enable collection.</p>
+            <div><h2>My Confirmed Sessions</h2><p>Approved assignments appear here. Refresh after attendance is confirmed to open the session.</p></div>
+            <button id="refresh-assigned-sessions" class="secondary-button" type="button">Refresh assignments</button>
           </div>
           <div id="assignment-list" class="assignment-list"></div>
         </section>
