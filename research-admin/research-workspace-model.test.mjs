@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL,countInstructionalDays,interventionEstimate,finalizedRows,phaseCoverage,researchCases,summaryExport,summaryCsv,csvCell,pendingTasks,validPercent} from './research-workspace-model.mjs';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL,countInstructionalDays,interventionEstimate,finalizedRows,phaseCoverage,researchCases,summaryExport,summaryCsv,csvCell,pendingTasks,validPercent,outcomeSeries} from './research-workspace-model.mjs';
 
 const row=(id,phase,date,extra={})=>({id,case_id:'case-a',summary_revision_id:'rev-'+id,summary_revision_number:1,phase,observation_date:date,teacher_fidelity_percent:92,student_target_behavior_percent:20,...extra});
 const paired={teacher_fidelity_ioa_percent:90,student_behavior_ioa_percent:85};
@@ -68,3 +68,21 @@ for(const id of ['spring-planner-admin','weekly-schedule-dashboard','intake-list
 assert.ok(admin.includes('renderResearchWorkspace(state)'));
 assert.ok(admin.includes("bindTaskControls(null,'#study-task-form')"));
 console.log('research workspace contract checks passed');
+
+const corrected={...real,phase_history:[
+ {id:'b',phase:'baseline',effective_date:'2027-01-05'},
+ {id:'i',phase:'intervention',effective_date:'2027-01-15',recorded_at:'2027-01-15T16:00:00Z'},
+ {id:'repeat',phase:'intervention',effective_date:'2027-01-19'},
+ {id:'m',phase:'maintenance',effective_date:'2027-02-15'}
+],observation_data:{observations:[...rows,row('invalid-date','baseline','2027-02-30'),row('future','intervention','2027-02-11'),row('mismatched','baseline','2027-01-19')]}};
+const graph=outcomeSeries(corrected,'student_target_behavior_percent','2027-01-21');
+assert.deepEqual(graph.rows.map(r=>r.id),['obs-1','obs-2','obs-4','obs-5']);
+assert.deepEqual(graph.transitions.map(r=>r.id),['i']);
+assert.equal(graph.excluded.length,4);
+assert.ok(graph.excluded.some(x=>x.reason==='invalid date'));
+assert.ok(graph.excluded.some(x=>x.reason==='future date'));
+assert.ok(graph.excluded.some(x=>x.reason==='phase mismatch'));
+assert.ok(graph.excluded.some(x=>x.reason==='missing or invalid outcome'));
+assert.equal(validPercent(' '),false);
+assert.equal(summaryExport({...state,operations:{cases:[real,{...real,id:'duplicate',study_id:'mr-001'}]}}).rows.length,0);
+console.log('Plot provenance, whitespace missingness, and case-insensitive coded export checks passed.');

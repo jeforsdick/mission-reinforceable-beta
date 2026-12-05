@@ -1,6 +1,6 @@
 // Research-first read model. No phase transitions, reminders, or mutations here.
 import { isStudyDay } from './procedural-fidelity.mjs';
-import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming} from './research-timing.mjs?v=20261205-batch2';
+import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming,validStudyDate,scorePercent,phaseOnDate,phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
 export const PAGES = Object.freeze([
  {id:'overview',label:'Overview',group:'Research',icon:'dashboard',description:'Today, next actions, and study progress.'},
  {id:'participants',label:'Participants',group:'Research',icon:'users',description:'Enrollment, preparation, and individual research records.'},
@@ -48,10 +48,20 @@ export function researchCases(state,{includeArchived=false}={}){
  return (state?.operations?.cases||[]).filter(c=>isResearchCase(c)&&(includeArchived||c.archived_at==null))
   .slice().sort((a,b)=>(Number(a.protocol?.stagger_position)||99)-(Number(b.protocol?.stagger_position)||99)||String(a.study_id||a.case_code).localeCompare(String(b.study_id||b.case_code)));
 }
-export const validPercent=v=>v!==null&&v!==undefined&&v!==''&&typeof v!=='boolean'&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100;
+export const validPercent=scorePercent;
 export function finalizedRows(c){
  return (c?.observation_data?.observations||[]).filter(r=>r.summary_revision_id&&r.case_id===c.id&&['baseline','intervention','maintenance'].includes(r.phase))
   .slice().sort((a,b)=>String(a.observation_date).localeCompare(String(b.observation_date))||Number(a.session_number||0)-Number(b.session_number||0));
+}
+// Monitoring-only plot selection. Keep all source observations in their records and exports.
+export function outcomeSeries(c,key,today=dateKey()){
+ const all=finalizedRows(c),rows=[],excluded=[];
+ for(const r of all){
+  const reason=!validStudyDate(r.observation_date)?'invalid date':r.observation_date>today?'future date':phaseOnDate(c,r.observation_date)!==r.phase?'phase mismatch':!validPercent(r[key])?'missing or invalid outcome':null;
+  if(reason)excluded.push({row:r,reason});else rows.push(r);
+ }
+ const transitions=phaseEpisodes(c,today).filter(p=>['intervention','maintenance'].includes(p.phase)).map(p=>p.event);
+ return {rows,excluded,transitions};
 }
 export function summaryIoa(r){
  // Legacy finalized summary indicator, not a substitute for auditing formal independent comparisons.
@@ -87,13 +97,14 @@ export function pendingTasks(state,today=dateKey()){
 export function validStudyCode(code){return /^MR-[A-Z0-9][A-Z0-9_-]{0,39}$/i.test(String(code||''))&&!fixture({study_id:code});}
 export function summaryExport(state){
  const cases=researchCases(state,{includeArchived:true}),seen=new Set(),rows=[],issues=[];
- const codes=new Map();for(const c of cases){if(validStudyCode(c.study_id))codes.set(c.study_id,(codes.get(c.study_id)||0)+1);}
+ const codes=new Map();for(const c of cases){if(validStudyCode(c.study_id))codes.set(c.study_id.toUpperCase(),(codes.get(c.study_id.toUpperCase())||0)+1);}
  for(const c of cases){
-  if(!validStudyCode(c.study_id)||codes.get(c.study_id)!==1){issues.push('Missing or duplicate study code; a case was omitted.');continue;}
+  if(!validStudyCode(c.study_id)||codes.get(c.study_id.toUpperCase())!==1){issues.push('Missing or duplicate study code; a case was omitted.');continue;}
   for(const r of finalizedRows(c)){
    if(!r.id||seen.has(r.id)){issues.push('Missing or duplicate observation key; a row was omitted.');continue;}
    seen.add(r.id);
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(r.observation_date||'')){issues.push('Invalid observation date; a row was omitted.');continue;}
+   if(!validStudyDate(r.observation_date)){issues.push('Invalid observation date; a row was omitted.');continue;}
+   if(phaseOnDate(c,r.observation_date)!==r.phase)issues.push('A recorded observation phase disagrees with effective history; review Study Integrity. Source phase retained.');
    const p=v=>validPercent(v)?Number(v):'';
    if(!validPercent(r.teacher_fidelity_percent)||!validPercent(r.student_target_behavior_percent))issues.push('At least one outcome is missing or invalid; the cell is blank, not zero.');
    rows.push([c.study_id,c.protocol?.stagger_position??'',r.id,r.observation_date,r.phase,r.session_number??'',r.baseline_measurement_role??'',p(r.teacher_fidelity_percent),p(r.student_target_behavior_percent),p(r.ioa?.teacher_fidelity_ioa_percent),p(r.ioa?.student_behavior_ioa_percent),r.summary_revision_number??'',c.current_phase==='withdrawn'?'withdrawn':c.archived_at?'archived':'current']);

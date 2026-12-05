@@ -1,5 +1,5 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261204-integrity-2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261204-calendar-5";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-batch5";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -120,6 +120,23 @@ function renderAssignments(slots) {
 
 // Private, server-filtered notices. Acknowledgment is not a research observation or a confirmation of travel.
 let noticeLoad=0;
+let accessGeneration=0;
+// Remove private data from the page as soon as access is lost. Invalidate pending loads.
+function clearObserverAccess(){
+ accessGeneration++;noticeLoad++;
+ stopTimer();
+ if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
+ observerId=null;clearanceStatus="pending";observerType=null;onlineTrainingComplete=false;
+ currentPacket=null;collection=null;practiceMode=false;
+ try{sessionStorage.removeItem(SESSION_HANDOFF_KEY);}catch{}
+ const planner=$("spring-planner-observer");planner?._mrPlannerAbort?.abort();
+ const reviewer=$("observer-delivery-reliability");if(reviewer){reviewer._drToken=null;reviewer.onclick=null;reviewer.onsubmit=null;}
+ for(const id of ["spring-planner-observer","observer-delivery-reliability","schedule-notices","assignment-list","manual-case-select","preflight-targets","fidelity-list","review-fidelity-list"])if($(id))$(id).innerHTML="";
+ for(const id of ["observer-name","training-status-label","training-status-help","readiness-status","readiness-help","manual-message","session-title","session-meta","session-role","session-status","session-status-help","session-routine","session-behavior","collector-case","collector-behavior-definition","autosave-status","review-fidelity-percent","review-behavior-percent","review-error","start-error","submitted-title","submitted-help"])if($(id))$(id).textContent="";
+ for(const id of ["manual-reason","observation-note"])if($(id))$(id).value="";
+ $("manual-controls").hidden=true;$("research-admin-return").hidden=true;
+ show("login-view");
+}
 async function loadScheduleNotices(){
  const root=$("schedule-notices");
  if(!root)return;
@@ -142,15 +159,18 @@ async function loadPortal() {
   practiceMode=false;
   stopTimer();
   show("loading-view");
+  const generation=++accessGeneration;
   const session=(await client.auth.getSession()).data.session;
-  if (!session) { show("login-view"); return; }
+  if(generation!==accessGeneration)return;
+  if (!session) { clearObserverAccess(); return; }
 
   const account=await client.from("research_observer_accounts")
     .select("observer_id,active")
     .eq("auth_user_id",session.user.id)
     .eq("active",true)
     .maybeSingle();
-  if (account.error || !account.data) { show("unauthorized-view"); return; }
+  if(generation!==accessGeneration)return;
+  if (account.error || !account.data) { clearObserverAccess();show("unauthorized-view"); return; }
 
   observerId=account.data.observer_id;
   const [observer,clearance,slots,attempts,feedback,questions]=await Promise.all([
@@ -164,8 +184,9 @@ async function loadPortal() {
     client.from("observer_training_feedback").select("id,submitted_at").order("submitted_at",{ascending:false}).limit(1),
     client.from("observer_training_questions").select("id,submitted_at").order("submitted_at",{ascending:false}).limit(1)
   ]);
+  if(generation!==accessGeneration)return;
   if (observer.error || clearance.error || slots.error || attempts.error || feedback.error || questions.error) {
-    show("unauthorized-view");
+    clearObserverAccess();show("unauthorized-view");
     return;
   }
 
@@ -239,7 +260,9 @@ async function openSession(slotId) {
   $("practice-bip-card").hidden=true;
   $("start-error").textContent="";
   show("loading-view");
+  const generation=accessGeneration;
   const result=await client.rpc("research_observer_observation_packet",{target_slot_id:slotId});
+  if(generation!==accessGeneration)return;
   if (result.error) {
     show("portal-view");
     window.alert(result.error.message);
@@ -406,7 +429,10 @@ function startCollectionState(record,fidelityOutcomes={},fidelityOpportunities=[
 }
 async function beginCollection() {
   $("start-error").textContent="";
+  const generation=accessGeneration,packet=currentPacket;
+  if(!packet)return;
   await ensureAudio();
+  if(generation!==accessGeneration||currentPacket!==packet)return;
   let record=currentPacket.record;
   if (!record && isPractice()) {
     record={id:"practice-local",status:"draft",started_at:new Date().toISOString(),elapsed_seconds:0,fidelity_scores:{},interval_scores:[]};
@@ -414,6 +440,7 @@ async function beginCollection() {
   }
   if (!record) {
     const result=await client.rpc("research_observer_start_observation",{target_slot_id:currentPacket.slot.id});
+    if(generation!==accessGeneration||currentPacket!==packet)return;
     if (result.error) { $("start-error").textContent=result.error.message; return; }
     record=result.data;
     currentPacket.record=record;
@@ -424,6 +451,7 @@ async function beginCollection() {
     client.rpc("research_observer_get_fidelity_outcomes",{target_slot_id:currentPacket.slot.id}),
     client.rpc("research_observer_get_fidelity_opportunities",{target_slot_id:currentPacket.slot.id})
   ]);
+  if(generation!==accessGeneration||currentPacket!==packet)return;
   if (outcomeResult.error || opportunityResult.error) { $("start-error").textContent="Could not load saved fidelity data. Please try again."; return; }
   collection=startCollectionState(record,outcomeResult.data||{},opportunityResult.data||[]);
   $("session-preflight").hidden=true;
@@ -609,7 +637,8 @@ function queueSave() {
 }
 async function saveDraft() {
   if(isPractice()) { $("autosave-status").textContent="Practice only · not saved to research data"; return true; }
-  if (!collection || currentPacket.record?.status==="submitted") return true;
+  if (!collection || !currentPacket || currentPacket.record?.status==="submitted") return true;
+  const generation=accessGeneration,packet=currentPacket,record=collection;
   syncFidelityRollups(false);
   const [result,outcomeResult,opportunityResult]=await Promise.all([
     client.rpc("research_observer_save_observation_draft",{
@@ -627,6 +656,7 @@ async function saveDraft() {
       target_fidelity_opportunities:collection.fidelityOpportunities
     })
   ]);
+  if(generation!==accessGeneration||currentPacket!==packet||collection!==record)return false;
   const hasError=Boolean(result.error||outcomeResult.error||opportunityResult.error);
   if (!hasError) collection.savedElapsed=Math.max(collection.savedElapsed,elapsedSeconds());
   const awayNote=!hasError && collection.awayMarked>0
@@ -692,6 +722,8 @@ function updateReviewSummary() {
   $("review-behavior-percent").textContent=behavior.percent==null?"—":behavior.percent.toFixed(1)+"%";
 }
 async function submitObservation() {
+  const generation=accessGeneration,packet=currentPacket;
+  if(!packet||!collection)return;
   $("review-error").textContent="";
   syncFidelityRollups(true);
   const opportunitySummary=opportunityFidelity();
@@ -724,6 +756,7 @@ async function submitObservation() {
       p_outcomes:collection.fidelityOutcomes,
       p_note:$("observation-note").value.trim()||null
     });
+    if(generation!==accessGeneration||currentPacket!==packet)return;
     $("submit-observation").disabled=false;
     if(result.error){$("review-error").textContent="Could not save practice: "+result.error.message;return;}
     $("review-view").hidden=true;$("submitted-view").hidden=false;
@@ -733,6 +766,7 @@ async function submitObservation() {
   }
   if (saveTimer) clearTimeout(saveTimer);
   const saved=await saveDraft();
+  if(generation!==accessGeneration||currentPacket!==packet)return;
   if (!saved) {
     $("review-error").textContent="The latest scores could not be saved. Please try again before submitting.";
     return;
@@ -748,6 +782,7 @@ async function submitObservation() {
     target_collection_ended_at:collection.endedAt||new Date().toISOString(),
     target_observation_note:$("observation-note").value.trim()||null
   });
+  if(generation!==accessGeneration||currentPacket!==packet)return;
   $("submit-observation").disabled=false;
   $("submit-observation").textContent="Submit Observation";
   if (result.error) { $("review-error").textContent=result.error.message; return; }
@@ -791,9 +826,14 @@ async function requestPasswordSetup(event){
 }
 
 async function signOut() {
-  stopTimer();
-  await client.auth.signOut();
-  show("login-view");
+  clearObserverAccess();
+  try{
+    const {error}=await client.auth.signOut();
+    if(error)throw error;
+    $("login-error").textContent="";
+  }catch{
+    $("login-error").textContent="Sign-out could not be confirmed. Close this tab and retry sign-out before leaving a shared device.";
+  }
 }
 
 $("login-form").addEventListener("submit",async(event)=>{
@@ -818,7 +858,9 @@ $("start-live-observation").addEventListener("click",beginCollection);
 $("start-practice-observation").addEventListener("click",openPractice);
 $("manual-options-button").addEventListener("click",async()=>{
   $("manual-message").textContent="Checking your authorized cases…";
+  const generation=accessGeneration;
   const result=await client.rpc("research_observer_manual_options");
+  if(generation!==accessGeneration)return;
   if(result.error){$("manual-message").textContent=result.error.message;return;}
   const options=Array.isArray(result.data)?result.data:[];
   $("manual-controls").hidden=!options.length;
@@ -830,7 +872,9 @@ $("manual-start-button").addEventListener("click",async()=>{
   if(reason.length<10){$("manual-message").textContent="Please explain the scheduling problem in at least 10 characters.";return;}
   const button=$("manual-start-button");button.disabled=true;
   $("manual-message").textContent="Verifying and preparing observation…";
+  const generation=accessGeneration;
   const result=await client.rpc("research_observer_manual_start",{p_case_id:caseId,p_reason:reason});
+  if(generation!==accessGeneration)return;
   button.disabled=false;
   if(result.error){$("manual-message").textContent=result.error.message;return;}
   await openSession(result.data);
@@ -848,7 +892,7 @@ $("resume-collection").addEventListener("click",()=>{
 $("submit-observation").addEventListener("click",submitObservation);
 
 function handleCollectorVisibilityChange() {
-  if (!collection || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
+  if (!collection || $("session-view").hidden || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
 
   if (document.hidden) {
     collection.hiddenAtElapsed=elapsedSeconds();
@@ -877,7 +921,7 @@ function handleCollectorVisibilityChange() {
 }
 document.addEventListener("visibilitychange",handleCollectorVisibilityChange);
 window.addEventListener("pagehide",()=>{
-  if (!collection || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
+  if (!collection || $("session-view").hidden || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
   if (saveTimer) clearTimeout(saveTimer);
   saveDraft();
 });
@@ -888,7 +932,7 @@ function start() {
     return;
   }
   client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
-  client.auth.onAuthStateChange((_event,session)=>{ if (!session) show("login-view"); });
+  client.auth.onAuthStateChange((event,session)=>{ if (!session&&event==="SIGNED_OUT") clearObserverAccess(); });
   loadPortal();
 }
 if (document.readyState==="loading") document.addEventListener("DOMContentLoaded",start,{once:true});

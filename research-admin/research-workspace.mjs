@@ -4,7 +4,7 @@ import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-batch2'
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261204-integrity-2';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-batch2';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv} from './research-workspace-model.mjs?v=20261205-batch2';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-batch5';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
 
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -82,22 +82,23 @@ async function renderToday(state,cases){
  }catch(err){if(current())root.innerHTML=empty('Unable to load today’s assignments','Open the Calendar or refresh before traveling.');}
 }
 function outcomePlot(cases,state,key,label){
- const all=cases.flatMap(finalizedRows).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.observation_date||'')&&validPercent(r[key]));
- if(!all.length)return empty('No finalized '+label.toLowerCase()+' data','The chart will populate from actual finalized observations, not planned or practice records.');
+ const now=dateKey(),series=cases.map(c=>outcomeSeries(c,key,now)),all=series.flatMap(s=>s.rows),excluded=series.reduce((n,s)=>n+s.excluded.length,0);
+ const notice=excluded?'<div class="rw-notice" role="status"><strong>'+excluded+' finalized '+(excluded===1?'record needs':'records need')+' review before plotting.</strong><p>Invalid dates, future dates, phase discrepancies or missing outcomes are not plotted as valid evidence. Source records are preserved. '+link('Review Study Integrity','study-integrity')+'</p></div>':'';
+ if(!all.length)return notice+empty('No plottable '+label.toLowerCase()+' data','The chart uses actual finalized measurements that match effective phase history, not planned or practice records.');
  const dates=all.map(r=>r.observation_date).sort(),lo=Date.parse(dates[0]+'T12:00:00Z'),hi=Date.parse(dates.at(-1)+'T12:00:00Z'),range=Math.max(hi-lo,86400000);
  const w=850,x0=130,x1=815,rowH=112,h=cases.length*rowH+40;
  const x=d=>x0+Math.max(0,Math.min(1,(Date.parse(d+'T12:00:00Z')-lo)/range))*(x1-x0);
  const colors={baseline:'#65758b',intervention:'#19776b',maintenance:'#9a7034'};
  const tiers=cases.map((c,i)=>{
-  const top=10+i*rowH,bottom=top+80,rs=finalizedRows(c).filter(r=>validPercent(r[key])&&/^\d{4}-\d{2}-\d{2}$/.test(r.observation_date||''));
+  const top=10+i*rowH,bottom=top+80,rs=series[i].rows;
   let out='<text x="8" y="'+(top+25)+'" class="rw-svg-label">'+e(participantLabel(c,state))+'</text>';
   for(const v of [0,50,100]){const y=bottom-v*.75;out+='<line x1="'+x0+'" x2="'+x1+'" y1="'+y+'" y2="'+y+'" stroke="#e1e8eb"/><text x="'+(x0-7)+'" y="'+(y+3)+'" text-anchor="end" class="rw-svg-tick">'+v+'</text>';}
-  for(const event of c.phase_history||[]){const dt=Date.parse(event.effective_date+'T12:00:00Z');if(['intervention','maintenance'].includes(event.phase)&&dt>=lo&&dt<=hi)out+='<line x1="'+x(event.effective_date)+'" x2="'+x(event.effective_date)+'" y1="'+top+'" y2="'+bottom+'" stroke="#7c8896" stroke-dasharray="4 4"><title>'+e(event.phase+' · '+event.effective_date)+'</title></line>';}
+  for(const event of series[i].transitions){const dt=Date.parse(event.effective_date+'T12:00:00Z');if(['intervention','maintenance'].includes(event.phase)&&dt>=lo&&dt<=hi)out+='<line x1="'+x(event.effective_date)+'" x2="'+x(event.effective_date)+'" y1="'+top+'" y2="'+bottom+'" stroke="#7c8896" stroke-dasharray="4 4"><title>'+e(event.phase+' · '+event.effective_date)+'</title></line>';}
   for(const r of rs){const y=bottom-Number(r[key])*.75;out+='<circle cx="'+x(r.observation_date)+'" cy="'+y+'" r="4" fill="'+(colors[r.phase]||'#65758b')+'"><title>'+e(r.observation_date+' · '+r.phase+' · '+pct(r[key]))+'</title></circle>';}
   if(!rs.length)out+='<text x="'+(x0+10)+'" y="'+(top+44)+'" class="rw-svg-tick">No finalized values</text>';
   return out;
  }).join('');
- return '<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#19776b"></i>Intervention</span><span><i style="background:#9a7034"></i>Maintenance</span></div><p class="rw-note">Shared observation-date axis; points are actual measurements. Dashed lines mark recorded intervention/maintenance transitions inside the displayed range. No interpolation across probe gaps. Monitoring view, not the final publication graph.</p>';
+ return notice+'<div class="rw-chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+e(label+' by participant and observation date; points only')+'">'+tiers+'<text x="'+x0+'" y="'+(h-13)+'" class="rw-svg-tick">'+e(dates[0])+'</text><text x="'+x1+'" y="'+(h-13)+'" text-anchor="end" class="rw-svg-tick">'+e(dates.at(-1))+'</text></svg></div><div class="rw-legend"><span><i style="background:#65758b"></i>Baseline</span><span><i style="background:#19776b"></i>Intervention</span><span><i style="background:#9a7034"></i>Maintenance</span></div><p class="rw-note">Shared observation-date axis; points are actual measurements. Dashed lines mark resolved intervention/maintenance transitions inside the displayed range. No interpolation across probe gaps. Monitoring view, not the final publication graph.</p>';
 }
 function renderData(state,cases){
  const root=document.getElementById('rw-outcome-view');

@@ -206,7 +206,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   const monthSelect=months.map(m=>opt(m,monthName(m),month)).join('');
   const dayRows=byDate.get(mobileDay)||[];
   root.innerHTML='<section class="mrp-shell mrp-calendar-shell" aria-label="Spring observation calendar">'+
-   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Click an observation to manage its reservation, official assignment, or attendance.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
+   '<div class="mrp-heading"><div><p class="mrp-kicker">SPRING 2027 FIELDWORK</p><h2>Observation calendar</h2><p>'+ (adminView()?'Click an observation to manage its reservation, official assignment, or attendance.':preview?'Review the draft schedule. Reservations are disabled in preview.':'Click an observation to sign up.')+'</p></div><div class="mrp-heading-actions">'+
    (researcherPreview?'<a class="mrp-button mrp-outline" href="/research-admin/#spring-planner-section">Manage calendar</a>':admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
    (preview?'<div class="mrp-notice">Researcher preview · Your draft schedule is visible here. Held enrollments are marked on hold. Observers see only published slots; reservations are disabled in this preview.</div>':'')+
    fieldworkQueue()+

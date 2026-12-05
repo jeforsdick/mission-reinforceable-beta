@@ -8,7 +8,10 @@ begin
  end if;
  insert into auth.users(id,aud,role,email,created_at,updated_at) values
  ('f1c71000-0000-4000-8000-000000000001','authenticated','authenticated','fictional-admin@example.invalid',now(),now()),
- ('f1c71000-0000-4000-8000-000000000002','authenticated','authenticated','fictional-nonadmin@example.invalid',now(),now());
+ ('f1c71000-0000-4000-8000-000000000002','authenticated','authenticated','fictional-nonadmin@example.invalid',now(),now()),
+ ('f1c71000-0000-4000-8000-000000000003','authenticated','authenticated','fictional-teacher-1@example.invalid',now(),now()),
+ ('f1c71000-0000-4000-8000-000000000004','authenticated','authenticated','fictional-teacher-2@example.invalid',now(),now()),
+ ('f1c71000-0000-4000-8000-000000000005','authenticated','authenticated','fictional-teacher-qa@example.invalid',now(),now());
  insert into public.profiles(id,display_name,email,role,active) values
  ('f1c71000-0000-4000-8000-000000000001','Fictional administrator','fictional-admin@example.invalid','research_admin',true)
  on conflict(id) do update set role='research_admin',active=true;
@@ -17,10 +20,10 @@ begin
  ('f1c71000-0000-4000-8000-000000000010','CASE-SIM-DB-001','Fictional complete',false),
  ('f1c71000-0000-4000-8000-000000000011','CASE-SIM-DB-002','Fictional prospect',false),
  ('f1c71000-0000-4000-8000-000000000012','CASE-DEMO-SIM-DB','Fictional QA',false);
- insert into public.participants(case_id,participant_code,active,is_test) values
- ('f1c71000-0000-4000-8000-000000000010','MR-SIM-DB-001',false,false),
- ('f1c71000-0000-4000-8000-000000000011','MR-SIM-DB-002',false,false),
- ('f1c71000-0000-4000-8000-000000000012','MR-DEMO-SIM-DB',false,true);
+ insert into public.participants(auth_user_id,case_id,participant_code,active,is_test) values
+ ('f1c71000-0000-4000-8000-000000000003','f1c71000-0000-4000-8000-000000000010','MR-SIM-DB-001',false,false),
+ ('f1c71000-0000-4000-8000-000000000004','f1c71000-0000-4000-8000-000000000011','MR-SIM-DB-002',false,false),
+ ('f1c71000-0000-4000-8000-000000000005','f1c71000-0000-4000-8000-000000000012','MR-DEMO-SIM-DB',false,true);
  -- Seed a completed historical fictional lifecycle to exercise actual coded reporting-week resolution.
  -- These are fixture phase events, not an attempt to bypass launch prerequisites in an actual study.
  insert into public.research_case_phase_events(case_id,phase,effective_date,recorded_by) values
