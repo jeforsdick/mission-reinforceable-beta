@@ -1,5 +1,6 @@
 // Authenticated Research Admin follow-up board. All mutations require an explicit reviewed action.
 import {preparationBoard,casePreparation,latestEvents} from './preparation-model.mjs?v=20261204-prep-1';
+import {dyadChecklistMarkup,dyadGlanceMarkup} from './dyad-checklist-ui.mjs?v=20261205-checklist1';
 import {participantLabel} from './research-workspace-model.mjs';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const formatDate=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'No date set';
@@ -22,35 +23,10 @@ function taskRow(t,{record,compact=false}={}){
 function taskGroups(tasks,opts){
  return groups(tasks).map(g=>'<div class="pr-group"><h4>'+e(g)+'</h4>'+tasks.filter(t=>t.group===g).map(t=>taskRow(t,opts)).join('')+'</div>').join('');
 }
-function queueMarkup(report,filter='attention'){
- const queue=report.queue.filter(x=>filter==='all'||(filter==='attention'?['due','next'].includes(x.bucket):x.bucket===filter));
- if(!queue.length)return '<div class="pr-empty"><strong>No follow-ups in this view</strong><span></span></div>';
- return '<div class="pr-queue">'+queue.map(t=>{
-  const r=report.reports.find(x=>x.c.id===t.caseId);
-  const controls=t.kind==='manual'?(r?actionLink(r,'history','Open saved task'):navigation('study-wide-tasks','Study tasks')):edit(t,t.kind==='evidence'?'Schedule follow-up':'Log / follow up')+(r&&t.kind==='evidence'?actionLink(r,t.stage,'Review record'):'');
-  return '<div class="pr-queue-row"><div><small>'+e(t.owner)+' · '+e(t.group)+'</small><strong>'+e(t.label)+'</strong><small>'+e(t.due?formatDate(t.due):t.bucket==='upcoming'?'Deferred / later':'No due date')+(t.help?' · '+e(t.help):'')+'</small></div><div class="pr-queue-controls">'+controls+'</div></div>';
- }).join('')+'</div>';
-}
-function prospectMarkup(p,report){
- const t=p.tasks[0],plan=p.plan,r=report.reports.find(x=>x.c.id===p.match?.case_id);
- const progress=p.tasks.filter(x=>x.done).length;
- return '<details class="pr-roster-card"><summary><div><strong>'+e(p.owner)+'</strong><span>'+e(plan.school||'School not recorded')+'</span></div><div><span class="pr-state">'+e(r?'Matching dyad / initials':p.held?'Enrollment on hold':'Prospective · not enrolled')+'</span><small>'+e(t.display)+(t.due?' · '+e(formatDate(t.due)):'')+'</small></div></summary><div class="pr-roster-body"><div class="pr-detail-line"><span>First provisional baseline: <strong>'+e(plan.first_baseline?formatDate(plan.first_baseline):'Not scheduled')+'</strong></span><span>'+Number(plan.confirmed_baseline||0)+'/'+Number(plan.baseline_slots||0)+' baseline times confirmed</span></div>'+
- (r?'<p class="pr-help">Verify identity in the original intake before linking this position.</p>'+actionLink(r,'setup','Open matching record'):'<p class="pr-help">Track outreach here. Record consent, assent, TSES and readiness in the participant record.</p>')+
- '<p class="pr-help">'+progress+'/'+p.tasks.length+' preparation tasks logged.</p>'+taskGroups(p.tasks)+'<div class="pr-links">'+navigation('calendar','Review planned dates')+'</div></div></details>';
-}
-function caseMarkup(r,state){
- const name=participantLabel(r.c,state),phase=r.phase;
- const prep=r.formalDone+'/'+r.formalTotal+' evidence items recorded';
- return '<details class="pr-roster-card"><summary><div><strong>'+e(name)+'</strong><span>'+e(phase==='prebaseline'?'Preparation':phase)+'</span></div><div><span class="pr-state '+(r.preparationReview?'pr-done':'')+'">'+e(r.preparationReview?'Preparation documented':prep)+'</span><small>'+r.manualDone+'/'+r.manualTotal+' additional logistics checks</small></div></summary><div class="pr-roster-body"><p class="pr-help">Baseline requirements: '+e(r.baselineReady?'recorded requirements complete':'requirements still missing')+'.</p>'+actionLink(r,'setup','Open participant preparation')+'<details class="pr-later"><summary>Checklist and follow-ups</summary>'+taskGroups(r.all,{record:r})+'</details>'+(r.later.length?'<details class="pr-later"><summary>Later phase follow-ups</summary>'+taskGroups(r.later,{record:r})+'</details>':'')+'</div></details>';
-}
-export function preparationMarkup(report,state,filter='attention'){
- return '<div class="pr-header"><div><p class="pr-kicker">JANUARY BASELINE PREPARATION</p><h2>Preparation &amp; follow-ups</h2><p>Track outreach, preparation and follow-ups.</p></div><button type="button" class="quiet" data-prep-refresh>Refresh</button></div>'+
- '<div class="pr-kpis">'+[['Due now / overdue',report.counts.due],['Suggested next actions',report.counts.next],['Upcoming / deferred',report.counts.upcoming],['Prospective dyads',report.counts.planned],['Enrolled dyads',report.activeCases]].map(([k,v])=>'<div><small>'+e(k)+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+
- '<section class="pr-block"><div class="pr-header"><div><h3>To do</h3><p>Due dates first, then next steps.</p></div><label>Show <select data-prep-filter>'+opts([['attention','Due and next'],['due','Dated due'],['upcoming','Upcoming / deferred'],['all','All open']],filter)+'</select></label></div>'+queueMarkup(report,filter)+'</section>'+
- '<section class="pr-block"><h3>Prospective participants</h3><p class="pr-help">Planning roster only. Held positions are conditional.</p>'+(report.prospects.length?report.prospects.map(p=>prospectMarkup(p,report)).join(''):'<div class="pr-empty">No provisional roster found.</div>')+'</section>'+
- '<section class="pr-block"><h3>Participant checklists</h3><p class="pr-help">Current participants only.</p>'+(report.reports.length?report.reports.map(r=>caseMarkup(r,state)).join(''):'<div class="pr-empty"><strong>No current participants</strong><span>Create participant records in the intake queue.</span></div>')+(report.unmatchedLoaded?'<p class="pr-help" role="alert">'+report.unmatchedLoaded+' participant record(s) could not be matched. Refresh and review.</p>':'')+'</section>'+
- '<section class="pr-block"><h3>Study-wide preparation</h3>'+taskGroups(report.study)+'</section>'+
- '<details class="pr-history"><summary>Preparation history ('+report.events.length+')</summary>'+(report.events.length?'<div class="rw-table-scroll"><table class="rw-table"><thead><tr><th>Scope</th><th>Task</th><th>Status</th><th>Action date</th><th>Follow-up</th><th>Note</th></tr></thead><tbody>'+report.events.map(x=>'<tr><td>'+e(historyOwner(x,report,state))+'</td><td>'+e(x.task_key.replaceAll('_',' '))+'</td><td>'+e(x.status)+'</td><td>'+e(x.event_date)+'</td><td>'+e(x.due_date||'—')+'</td><td>'+e(x.note)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No follow-up actions recorded.</p>')+'</details>';
+export function preparationMarkup(report,state,options={}){
+ return dyadChecklistMarkup(report,state,typeof options==='object'?options:{})+
+ '<details class="pr-history"><summary>Study-wide preparation</summary>'+taskGroups(report.study)+'</details>'+
+ '<details class="pr-history"><summary>Follow-up history ('+report.events.length+')</summary>'+(report.events.length?'<div class="rw-table-scroll"><table class="rw-table"><thead><tr><th>Dyad / scope</th><th>Task</th><th>Status</th><th>Date</th><th>Follow-up</th><th>Note</th></tr></thead><tbody>'+report.events.map(x=>'<tr><td>'+e(historyOwner(x,report,state))+'</td><td>'+e(x.task_key.replaceAll('_',' '))+'</td><td>'+e(x.status)+'</td><td>'+e(x.event_date)+'</td><td>'+e(x.due_date||'—')+'</td><td>'+e(x.note)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No follow-ups recorded.</p>')+'</details>';
 }
 function historyOwner(x,report,state){
  if(x.scope==='study')return 'Study-wide';
@@ -59,12 +35,12 @@ function historyOwner(x,report,state){
 }
 function editMarkup(t,today){
  const isEvidence=t.kind==='evidence',contact=t.key==='teacher_contact';
- const choices=isEvidence?[['scheduled','Set or change follow-up date'],['clear','Clear follow-up reminder']]:contact?[['pending','Needs initial contact / follow-up'],['waiting','Contacted · awaiting reply'],['complete','Reply documented'],['closed','Close outreach · not pursuing / review']]:[['pending','Needs action'],['waiting','Waiting for follow-up'],['complete','Logistics action documented'],['closed','Close logistics action · review']];
+ const choices=isEvidence?[['scheduled','Set or change follow-up date'],['clear','Clear follow-up reminder']]:contact?[['pending','Needs initial contact / follow-up'],['waiting','Contacted · awaiting reply'],['complete','Reply received'],['closed','Close outreach · not pursuing / review']]:[['pending','Not complete'],['waiting','Waiting / follow-up'],['complete','Complete'],['closed','Close logistics action · review']];
  const selected=isEvidence?t.event?.status==='scheduled'?'scheduled':'scheduled':choices.some(([k])=>k===t.event?.status)?t.event.status:'pending';
  return '<form data-prep-form class="pr-edit-form"><h3>'+e(t.label)+'</h3><p class="pr-help">'+e(t.help)+'</p><p class="pr-help">'+(isEvidence?'Changing the reminder does not change the recorded status.':'Use non-identifying notes.')+'</p>'+
  '<label>Action<select name="status" required>'+opts(choices,selected)+'</select></label><label>Actual action date<input type="date" name="event_date" max="'+e(today)+'" value="'+e(today)+'" required></label>'+
  '<label data-prep-due>Next follow-up date<input type="date" name="due_date" value="'+e(t.due||'')+'"></label><label>Brief non-identifying note<textarea name="note" maxlength="700" required placeholder="Document the contact or follow-up decision."></textarea></label>'+
- '<div data-prep-feedback role="alert"></div><div class="pr-edit-buttons"><button type="button" class="quiet" data-prep-close>Cancel</button><button class="primary" type="submit">Save follow-up record</button></div></form>';
+ '<div data-prep-feedback role="alert"></div><div class="pr-edit-buttons"><button type="button" class="quiet" data-prep-close>Cancel</button><button class="primary" type="submit">Save</button></div></form>';
 }
 function updateDue(form){
  const status=form.elements.status.value,input=form.elements.due_date,wrap=form.querySelector('[data-prep-due]'),allowed=['pending','waiting','scheduled'].includes(status);
@@ -103,20 +79,21 @@ function attachControls(root,state,{active,readTasks,readToday,refresh,onFilter}
 }
 export function mountPreparationBoard(root,glance,state){
  if(!root)return;
- const token=Symbol();root._prepToken=token;let report=null,filter='attention';
+ const token=Symbol();root._prepToken=token;let report=null,openKeys=null;
+ const rememberOpen=()=>{if(root.querySelectorAll&&root.querySelector('[data-dyad-checklist]'))openKeys=new Set([...root.querySelectorAll('[data-dyad-checklist][open]')].map(x=>x.dataset.dyadChecklist));};
  const active=()=>root._prepToken===token&&activeSession(state);
  const draw=(message='')=>{
   if(!active()||!report)return;
-  root.innerHTML=(message?'<p class="pr-message" role="status">'+e(message)+'</p>':'')+preparationMarkup(report,state,filter)+'<dialog class="pr-dialog" data-prep-dialog aria-label="Record preparation follow-up"></dialog>';
-  if(glance)glance.innerHTML='<div class="pr-glance"><strong>'+report.counts.due+' dated follow-ups due · '+report.counts.next+' suggested next actions</strong><p>'+report.counts.planned+' prospective dyads · '+report.activeCases+' current participants.</p>'+report.queue.filter(t=>['due','next'].includes(t.bucket)).slice(0,4).map(t=>'<div><span>'+e(t.owner+' · '+t.label)+'</span><small>'+e(t.due?formatDate(t.due):'Next action')+'</small></div>').join('')+navigation('rw-preparation-section','Open preparation board')+'</div>';
+  root.innerHTML=(message?'<p class="pr-message" role="status">'+e(message)+'</p>':'')+preparationMarkup(report,state,{openKeys})+'<dialog class="pr-dialog" data-prep-dialog aria-label="Record preparation follow-up"></dialog>';
+  if(glance)glance.innerHTML=dyadGlanceMarkup(report,state);
  };
  async function refresh(message=''){
-  if(!active())return;root.innerHTML='<p class="rw-note" role="status">Loading preparation evidence…</p>';
+  if(!active())return;rememberOpen();root.innerHTML='<p class="rw-note" role="status">Loading checklists…</p>';
   if(glance)glance.innerHTML='<p class="rw-note">Checking preparation and follow-ups…</p>';
   try{const evidence=await rpc(state.client,'research_admin_preparation_dashboard');if(!active())return;report=preparationBoard(state,evidence);draw(message);}
   catch(err){if(active()){root.innerHTML='<p role="alert" class="rw-note">Preparation unavailable. Refresh to retry.</p><button type="button" class="quiet" data-prep-refresh>Retry</button>';if(glance)glance.innerHTML='<p class="rw-note">Preparation evidence unavailable.</p>'+navigation('rw-preparation-section','Review preparation board');}}
  }
- attachControls(root,state,{active,readTasks:()=>report?taskList(report):[],readToday:()=>report?.today,refresh,onFilter:v=>{filter=v;draw();}});
+ attachControls(root,state,{active,readTasks:()=>report?taskList(report):[],readToday:()=>report?.today,refresh});
  void refresh();
 }
 export function mountPreparationCase(root,state,caseId){

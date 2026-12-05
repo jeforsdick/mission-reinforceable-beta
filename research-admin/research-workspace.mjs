@@ -1,5 +1,5 @@
 import {mountAnalysisExport} from './analysis-export-ui.mjs?v=20261205-copy2';
-import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-dyads1';
+import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-checklist1';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-copy2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261205-copy2';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-dyads1';
@@ -248,7 +248,7 @@ export function bindResearchWorkspace({getState,goHome,openCase}){
   const item=event.target.closest('[data-rw-case]');
   if(item&&!byId('home-view')?.hidden){
    if(!canLeaveMeasures(null,true))return;
-   openCase(item.dataset.rwCase,item.dataset.rwTab||'operations',item.dataset.rwStage||'');return;
+   const args=[item.dataset.rwCase,item.dataset.rwTab||'operations',item.dataset.rwStage||''];if(item.dataset.rwFocus)args.push(item.dataset.rwFocus);openCase(...args);return;
   }
   const outcome=event.target.closest('[data-rw-outcome]');
   if(outcome&&!byId('home-view')?.hidden){const root=byId('rw-outcome-view');root.dataset.outcome=outcome.dataset.rwOutcome;const state=getState();renderData(state,researchCases(state));return;}

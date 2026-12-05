@@ -1,12 +1,12 @@
 import {researchCases,participantLabel} from './research-workspace-model.mjs?v=20261205-dyads1';
-import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-dyads1';
+import {mountPreparationCase} from './preparation-ui.mjs?v=20261205-checklist1';
 import { accountState, antecedentContext, readinessForCase } from './admin-model.mjs';
 import { extractFidelityTargets, extractionSummary } from './fidelity-target-extractor.mjs?v=20261007-full-bsp-1';
 import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percentage } from './procedural-fidelity.mjs';
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs';
 import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-dyads1';
 import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-dyads1';
-import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-dyads1';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261205-checklist1';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
@@ -1315,11 +1315,20 @@ async function start() {
 $('#login-form').addEventListener('submit', async event => { event.preventDefault(); const form = new FormData(event.currentTarget); const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) }); if (error) $('#login-error').textContent = 'Sign-in failed. Check your email and password.'; else start(); });
 async function signOut() { await state.client?.auth.signOut(); clearResearchWorkspace(); state.selected=null;state.caseOperations=null;state.readiness=null;state.participantReadiness=null;state.fidelity=null;state.accounts={};state.communications={teacher_reminder_system_enabled:false,game_login_email_enabled:false};state.qaGameAccess={};state.qaLink='';state.baselineProbeEvents=[];resetMissionAuthoringState(state);state.authoringWorkspace=null; state.intakes = []; state.operations={cases:[],study_wide_tasks:[]}; state.testCases=[]; state.observationData=null; delete window.__mrResearchAdminState; for(const id of ['rw-preparation-board','rw-preparation-glance','participant-preparation-followups']){const el=document.getElementById(id);if(el){el._prepToken=null;el.innerHTML='';el.onclick=null;el.onchange=null;el.onsubmit=null;}} const measures=document.getElementById('rw-teacher-measures');if(measures){measures._tmToken=null;measures.innerHTML='';measures.onclick=null;measures.onchange=null;measures.onsubmit=null;} show('login-view'); }
 $('#sign-out').addEventListener('click', signOut); $('.sign-out-action').addEventListener('click', signOut); $('#retry').addEventListener('click', start); $('#back-home').addEventListener('click', ()=>{renderHome();if(!window.location.hash||!window.location.hash.includes('-section'))window.scrollTo({top:0,behavior:'instant'});}); $('#print-intake').addEventListener('click', () => window.print());
-bindResearchWorkspace({getState:()=>state,goHome:renderHome,openCase:(caseId,tab,stage)=>{
+bindResearchWorkspace({getState:()=>state,goHome:renderHome,openCase:(caseId,tab,stage,focus)=>{
  const row=state.intakes.find(item=>item.converted_case_id===caseId);
  if(!row){window.alert('No linked intake. Check the intake queue.');return;}
  if(tab==='operations'){sessionStorage.setItem(`mr-research-operations-stage:${caseId}`,resolveParticipantStage(stage||'overview'));if(stage==='baseline')sessionStorage.setItem(`mr-research-observation-phase:${caseId}`,'baseline');else if(stage==='observations')sessionStorage.removeItem(`mr-research-observation-phase:${caseId}`);}
- void openDetail(row.request_id,['operations','intake','game-creation'].includes(tab)?tab:'operations');
+ void openDetail(row.request_id,['operations','intake','game-creation'].includes(tab)?tab:'operations').then(()=>{
+  if(!focus||state.selected?.converted_case_id!==caseId||$('#detail-view').hidden)return;
+  const safeIds=['operations-enrollment','operations-prebaseline','operations-game-ready','participant-setup-details','operations-phase-decision','protocol-form'];
+  let target=safeIds.includes(focus)?document.getElementById(focus):Array.from(document.querySelectorAll('.checklist-form,.measure-form')).find(el=>el.dataset.key===focus);
+  if(!target)return;
+  if(focus==='operations-phase-decision')target.querySelector('details')?.setAttribute('open','');
+  if(target.tagName==='DETAILS')target.open=true;
+  for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+  target.scrollIntoView({behavior:'instant',block:'start'});
+ });
 }});
 window.addEventListener('mr-research-admin-refresh',async()=>{
  if(window.__mrResearchAdminState!==state)return;
