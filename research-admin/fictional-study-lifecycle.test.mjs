@@ -53,7 +53,6 @@ for(let i=0;i<5;i++){
  const eligible=days(launch,shift(launch,65));
  const nDays=tier===4?23:20; // Explicit documented extension in fictional tier 4.
  const ivDays=eligible.slice(0,nDays),withdraw=shift(ivDays.at(-1),1);
- const finish=shift(withdraw,29);
  eq(eligibleStudyDates(launch,shift(withdraw,-1)),ivDays,'calendar matches independent oracle');
  const baselineDays=new Set(initial);
  for(const d of launches.slice(0,i))baselineDays.add(d);
@@ -67,8 +66,19 @@ for(let i=0;i<5;i++){
  const obsCandidates=field(launch,shift(withdraw,-1));
  const iv=Array.from({length:12},(_,j)=>obsCandidates[Math.round(j*(obsCandidates.length-1)/11)]);
  eq(new Set(iv).size,12);
- const mt=[7,14,21].map(n=>field(shift(withdraw,n),shift(withdraw,n+6))[0]);
+ // Keep three distinct, roughly weekly probes. A closure can move a probe into the
+ // documented fourth/fifth-week backup window, rather than inventing a school day.
+ const mt=[];
+ for(const n of [7,14,21]){
+  const preferred=shift(withdraw,n),afterPrior=mt.length?shift(mt.at(-1),7):preferred;
+  const firstDate=preferred>afterPrior?preferred:afterPrior;
+  const date=field(firstDate,shift(withdraw,35))[0];
+  yes(date,'maintenance backup window exhausted for synthetic tier '+tier);
+  mt.push(date);
+ }
+ const finish=[shift(withdraw,29),shift(mt.at(-1),1)].sort().at(-1);
  yes(mt.every(Boolean),'three maintenance dates');
+ yes(finish<=endOfStudy,'closeout before capture');
  const phase_history=[event('baseline',initial[0]),event('intervention',launch),event('maintenance',withdraw),event('complete',finish)];
  const check=CHECKLIST.map(([item_key],j)=>({id:uid(),item_key,status:'complete',status_date:j===10?launch:'2027-01-04',recorded_at:at(j===10?launch:'2027-01-04'),brief_note:marker}));
  const measure=[admin('tses_pre','2027-01-04'),...['tses_post','urp_ir','teacher_interview'].map(k=>admin(k,withdraw))];
