@@ -89,5 +89,8 @@ jobs:
           node --test shared/spring-planner.test.mjs
           node --test shared/delivery-reliability.test.mjs
 
+      - name: Simulate five fictional study dyads from preparation through coded export
+        run: node --test research-admin/fictional-study-lifecycle.test.mjs
+
       - name: Replay clean local database
         run: ./scripts/replay-clean-supabase.sh
