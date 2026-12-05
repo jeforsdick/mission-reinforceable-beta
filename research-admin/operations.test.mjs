@@ -149,10 +149,10 @@ const highFidelityRows=[1,2,3].map(session_number=>({id:`i${session_number}`,pha
 const interventionCase={...baselineCase,current_phase:'intervention',phase_history:[{phase:'intervention',effective_date:'2026-08-01'}],observation_data:{...baselineCase.observation_data,observations:highFidelityRows}};
 assert.deepEqual(interventionElapsed(interventionCase,new Date('2026-08-20T05:00:00Z')),{effectiveDate:'2026-08-01',days:18,weeks:18/7,minimumMet:false},'elapsed dates use the America/Denver calendar day');
 const beforeMinimum=nextAction(interventionCase,new Date('2026-08-20T05:00:00Z'));
-assert.equal(beforeMinimum,'Fidelity criterion is met. Continue intervention until the 4-week minimum, then review the data for a phase decision.');
+assert.match(beforeMinimum,/Continue classroom observations and weekly measures; \d+ of 20 scheduled instructional dates elapsed/);
 assert.doesNotMatch(beforeMinimum,/criteria may be met/i);
 const afterMinimum=nextAction(interventionCase,new Date('2026-08-29T18:00:00Z'));
-assert.equal(afterMinimum,'Objective intervention criteria are met. Review trend and make the researcher phase decision.');
+assert.match(afterMinimum,/of 20 scheduled instructional dates elapsed/,'August calendar duration alone does not satisfy the December working instructional-day target');
 assert.doesNotMatch(afterMinimum,/downward trend (?:met|passed|satisfied)/i);
 assert.match(nextAction({...interventionCase,phase_history:[]},new Date('2026-09-20T18:00:00Z')),/Confirm intervention timing/);
 const interventionMarkup=renderOperations(interventionCase, {reminders:{enabled:false}}, x=>String(x));

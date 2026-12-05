@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL,countInstructionalDays,interventionEstimate,finalizedRows,phaseCoverage,researchCases,summaryExport,summaryCsv,csvCell,pendingTasks,validPercent,outcomeSeries} from './research-workspace-model.mjs';
+
+const row=(id,phase,date,extra={})=>({id,case_id:'case-a',summary_revision_id:'rev-'+id,summary_revision_number:1,phase,observation_date:date,teacher_fidelity_percent:92,student_target_behavior_percent:20,...extra});
+const paired={teacher_fidelity_ioa_percent:90,student_behavior_ioa_percent:85};
+const rows=[row('obs-1','baseline','2027-01-05',{ioa:paired}),row('obs-2','baseline','2027-01-06',{ioa:{teacher_fidelity_ioa_percent:80,student_behavior_ioa_percent:null}}),row('obs-3','baseline','2027-01-07',{summary_revision_id:null}),row('obs-4','intervention','2027-01-15',{student_target_behavior_percent:0}),row('obs-5','intervention','2027-01-19'),row('obs-6','intervention','2027-01-20',{student_target_behavior_percent:null}),row('wrong-case','baseline','2027-01-06',{case_id:'other'})];
+const real={id:'case-a',study_id:'MR-001',case_code:'CASE-001',is_test:false,current_phase:'intervention',protocol:{stagger_position:1,planned_baseline_observations:6},phase_history:[{phase:'intervention',effective_date:'2027-01-15'}],observation_data:{observations:rows},tasks:[{id:'t1',status:'pending',due_date:'2027-01-02',title:'Review'}]};
+const qa={...real,id:'case-qa',study_id:'MR-002',is_test:true};
+const demo={...real,id:'case-demo',study_id:'MR-DEMO-001',is_test:false};
+const archived={...real,id:'case-b',study_id:'MR-003',archived_at:'2027-02-01',observation_data:{observations:[row('obs-arch','maintenance','2027-02-01',{case_id:'case-b'})]}};
+const state={intakes:[{converted_case_id:real.id,teacher_name:'Example Teacher'}],operations:{cases:[qa,demo,archived,real],study_wide_tasks:[]}};
+assert.equal(PAGES.length,9);
+assert.equal(resolvePage('#spring-planner-section'),'calendar');
+assert.equal(resolvePage('#weekly-schedule-section'),'calendar');
+assert.equal(resolvePage('#unknown'),'overview');
+assert.deepEqual(resolveRoute('#weekly-schedule-section'),{page:'calendar',key:'weekly-schedule-section',anchor:'weekly-schedule-section'});
+assert.deepEqual(resolveRoute('#teacher-measures'),{page:'teacher-measures',key:'teacher-measures',anchor:null});
+assert.equal(resolvePage('#archived-records-section'),'participants');
+assert.equal(resolvePage('#qa-case-tools'),'game-studio');
+assert.equal(resolvePage('#current-records-section'),'participants');
+assert.equal(resolvePage('#rw-teacher-measures-section'),'teacher-measures');
+assert.equal(resolvePage('#__proto__'),'overview');
+assert.equal(resolvePage('#constructor'),'overview');
+const activation=createPageActivation();
+assert.deepEqual(activation.enter('overview'),{first:true,changed:true});
+assert.deepEqual(activation.enter('overview'),{first:false,changed:false});
+assert.deepEqual(activation.enter('calendar'),{first:true,changed:true});
+assert.deepEqual(activation.enter('overview'),{first:false,changed:true});
+activation.invalidate('overview');
+assert.deepEqual(activation.enter('overview'),{first:true,changed:false});
+activation.reset();
+assert.deepEqual(activation.enter('calendar'),{first:true,changed:true});
+assert.equal(WORKING_PROTOCOL.instructionalDays,20);
+assert.equal(WORKING_PROTOCOL.studentIntervals,120);
+assert.equal(countInstructionalDays('2027-01-15','2027-01-19'),2);
+assert.equal(countInstructionalDays('2027-03-29','2027-04-05'),0);
+assert.equal(countInstructionalDays('2027-01-20','2027-01-19'),0);
+assert.equal(interventionEstimate(real,'2027-01-20').days,2);
+assert.equal(interventionEstimate(real,'2027-01-21').mastery,true);
+assert.equal(interventionEstimate(real,'2027-01-21').observations,3);
+assert.equal(finalizedRows(real).length,5);
+assert.deepEqual(phaseCoverage(real,'baseline'),{phase:'baseline',n:2,paired:1,percent:.5,target:1,gap:0});
+assert.equal(phaseCoverage(real,'maintenance').percent,null);
+assert.equal(validPercent(0),true);
+assert.equal(validPercent(null),false);
+assert.equal(validPercent(''),false);
+assert.equal(validPercent(101),false);
+assert.deepEqual(researchCases(state).map(c=>c.id),['case-a']);
+assert.equal(researchCases(state,{includeArchived:true}).length,2);
+const exported=summaryExport(state);
+assert.equal(exported.rows.length,6);
+assert.equal(exported.rows.find(r=>r[2]==='obs-4')[8],0);
+assert.equal(exported.rows.find(r=>r[2]==='obs-6')[8],'');
+assert.ok(exported.rows.some(r=>r[12]==='archived'));
+assert.ok(!summaryCsv(state).includes('Example Teacher'));
+assert.ok(!summaryCsv(state).includes('MR-DEMO'));
+assert.equal(csvCell('=SUM(A1:A2)'),'"\'=SUM(A1:A2)"');
+assert.equal(pendingTasks(state,'2027-01-05').length,1);
+assert.equal(pendingTasks(state,'2027-01-05')[0].overdue,true);
+const duplicate={...state,operations:{...state.operations,cases:[real,{...real,id:'duplicate'}]}};
+assert.equal(summaryExport(duplicate).rows.length,0);
+assert.ok(summaryExport(duplicate).issues.length);
+const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+const admin=readFileSync(new URL('./admin.js',import.meta.url),'utf8');
+for(const page of PAGES)assert.equal((html.match(new RegExp('data-rw-page="'+page.id+'"','g'))||[]).length,1);
+for(const id of ['spring-planner-admin','weekly-schedule-dashboard','intake-list','study-case-list','observer-team','observer-training-dashboard','study-ioa','study-wide-tasks','detail-view','login-view'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+assert.ok(admin.includes('renderResearchWorkspace(state)'));
+assert.ok(admin.includes("bindTaskControls(null,'#study-task-form')"));
+console.log('research workspace contract checks passed');
+
+const corrected={...real,phase_history:[
+ {id:'b',phase:'baseline',effective_date:'2027-01-05'},
+ {id:'i',phase:'intervention',effective_date:'2027-01-15',recorded_at:'2027-01-15T16:00:00Z'},
+ {id:'repeat',phase:'intervention',effective_date:'2027-01-19'},
+ {id:'m',phase:'maintenance',effective_date:'2027-02-15'}
+],observation_data:{observations:[...rows,row('invalid-date','baseline','2027-02-30'),row('future','intervention','2027-02-11'),row('mismatched','baseline','2027-01-19')]}};
+const graph=outcomeSeries(corrected,'student_target_behavior_percent','2027-01-21');
+assert.deepEqual(graph.rows.map(r=>r.id),['obs-1','obs-2','obs-4','obs-5']);
+assert.deepEqual(graph.transitions.map(r=>r.id),['i']);
+assert.equal(graph.excluded.length,4);
+assert.ok(graph.excluded.some(x=>x.reason==='invalid date'));
+assert.ok(graph.excluded.some(x=>x.reason==='future date'));
+assert.ok(graph.excluded.some(x=>x.reason==='phase mismatch'));
+assert.ok(graph.excluded.some(x=>x.reason==='missing or invalid outcome'));
+assert.equal(validPercent(' '),false);
+assert.equal(summaryExport({...state,operations:{cases:[real,{...real,id:'duplicate',study_id:'mr-001'}]}}).rows.length,0);
+console.log('Plot provenance, whitespace missingness, and case-insensitive coded export checks passed.');

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Research Admin | Mission: Reinforceable</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/research-admin/admin.css?v=20261017-unified-upload-1"><link rel="stylesheet" href="/research-admin/observation-detail.css?v=20261009-full-report-1"><link rel="stylesheet" href="/research-admin/intervention-cleanup.css?v=20261009-intervention-focus-1"><link rel="stylesheet" href="/research-admin/training-dashboard.css?v=20261005-command-center"><link rel="stylesheet" href="/research-admin/schedule-dashboard.css?v=20261005-command-center"><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Research Admin | Mission: Reinforceable</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1"><link rel="stylesheet" href="/research-admin/admin.css?v=20261205-copy2"><link rel="stylesheet" href="/research-admin/observation-detail.css?v=20261009-full-report-1"><link rel="stylesheet" href="/research-admin/intervention-cleanup.css?v=20261009-intervention-focus-1"><link rel="stylesheet" href="/research-admin/training-dashboard.css?v=20261005-command-center"><link rel="stylesheet" href="/research-admin/schedule-dashboard.css?v=20261205-copy2"><script>
 (function(){
   function addScript(src){
     const s=document.createElement('script');
@@ -12,84 +12,102 @@
     if(!window.supabase) addScript('https://unpkg.com/@supabase/supabase-js@2');
   },2500);
 })();
-</script><script type="module" src="/research-admin/admin.js?v=20261017-unified-upload-1"></script><script type="module" src="/research-admin/training-dashboard.js?v=20261004-mobile-auth-2"></script><script type="module" src="/research-admin/schedule-dashboard.js?v=20261005-command-center"></script></head>
+</script><script type="module" src="/research-admin/admin.js?v=20261205-checkbox1"></script><script type="module" src="/research-admin/training-dashboard.js?v=20261205-batch1"></script><script type="module" src="/research-admin/schedule-dashboard.js?v=20261205-dyads1"></script><link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-copy2"><script type="module" src="/research-admin/spring-planner-bootstrap.mjs?v=20261205-auto1"></script><link rel="stylesheet" href="/research-admin/research-workspace.css?v=20261205-copy2"><link rel="stylesheet" href="/research-admin/participant-workspace.css?v=20261205-copy2"><link rel="stylesheet" href="/research-admin/study-integrity.css?v=20261205-brand1"><link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"><link rel="stylesheet" href="/research-admin/teacher-measures.css?v=20261205-brand1"><link rel="stylesheet" href="/research-admin/preparation.css?v=20261205-checkbox1"><link rel="stylesheet" href="/research-admin/analysis-export.css?v=20261205-brand1"></head>
 <body><header class="site-header"><div class="nav-wrap"><a class="brand" href="/" aria-label="Mission: Reinforceable home"><img class="brand-icon" src="/favicon.png" alt=""><img class="brand-logo" src="/assets/game/skin-v2/mission-reinforceable-title.png" alt="Mission: Reinforceable"></a><span class="private">Research Admin</span><nav class="header-actions" aria-label="Account navigation"><a id="observer-portal-link" class="dashboard-link" href="/observer/" hidden>Observer</a><a id="coaching-dashboard-link" class="dashboard-link" href="/coach-dashboard/" hidden>Coaching Dashboard</a><button id="sign-out" class="quiet" hidden>Sign out</button></nav></div></header>
-<main>
+<main class="rw-shell"><aside id="rw-sidebar" class="rw-sidebar no-print" hidden aria-label="Research navigation"><div class="rw-sidebar-brand"><span class="rw-sidebar-icon" aria-hidden="true">MR</span><div><strong>Research Admin</strong></div></div><nav id="rw-nav" aria-label="Research pages"></nav></aside><div class="rw-main-content">
   <section id="loading-view" class="state-card"><h1>Checking secure access…</h1></section>
   <section id="login-view" class="state-card" hidden><p class="eyebrow">Research team</p><h1>Research Admin</h1><p>Sign in with your research admin account.</p><form id="login-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Sign in</button><p id="login-error" class="message" aria-live="polite"></p></form></section>
   <section id="unauthorized-view" class="state-card" hidden><p class="eyebrow">Access restricted</p><h1>Unauthorized</h1><p>This area requires an active <strong>research_admin</strong> profile.</p><button class="quiet sign-out-action">Return to sign in</button></section>
   <section id="error-view" class="state-card" hidden><h1>We could not load Research Admin</h1><p id="error-message"></p><button id="retry" class="primary">Try again</button></section>
+
+  <div class="rw-mobile-bar" id="rw-mobile-bar" hidden><label for="rw-mobile-nav">Research workspace</label><select id="rw-mobile-nav" aria-label="Research workspace page"></select></div>
   <section id="home-view" hidden>
-    <div class="admin-home-heading">
-      <div>
-        <p class="eyebrow">Research Admin</p>
-        <h1>Dissertation Command Center</h1>
-        <p>See what needs attention, what is scheduled, and where each case stands.</p>
+    <section id="rw-overview" data-rw-page="overview">
+      <header class="rw-page-head"><div><h1>Research Overview</h1><p>Tasks, observations and participant progress.</p></div><span class="rw-page-date" id="rw-today-date"></span></header>
+      <div id="rw-overview-kpis" class="rw-kpis"></div><section class="rw-panel"><div class="rw-panel-head"><h2>Dyad checklists</h2><a class="rw-link" href="#rw-preparation-section" data-rw-nav="rw-preparation-section">Open checklists ›</a></div><div id="rw-preparation-glance" aria-live="polite"></div></section>
+      <div class="rw-overview-grid">
+        <section class="rw-panel"><div class="rw-panel-head"><h2>Phase &amp; record reviews</h2></div><div id="rw-action-queue"></div></section>
+        <section class="rw-panel"><div class="rw-panel-head"><h2>Today’s observations</h2><a class="rw-link" href="#calendar" data-rw-nav="calendar">Calendar ›</a></div><div id="rw-today-schedule"></div></section>
       </div>
-      <div class="home-safety-note"><strong>Study phase ≠ game access</strong><span>Game access and reminders stay off until deliberately enabled.</span></div>
-    </div>
-
-    <nav class="admin-home-nav" aria-label="Research admin sections">
-      <a href="#today-section">Today</a>
-      <a href="#weekly-schedule-section">This Week</a>
-      <a href="#study-overview-section">Cases</a>
-      <a href="#study-ioa-section">IOA</a>
-      <a href="#observer-team-section">Observers</a>
-      <a href="#intake-queue-section">Intake</a>
-      <a href="#observer-training-section">Training Details</a>
-    </nav>
-
-    <section id="today-section" class="admin-home-section command-center-section" aria-labelledby="today-title">
-      <div class="section-heading command-center-heading">
-        <div><p class="eyebrow">Right Now</p><h2 id="today-title">What needs your attention</h2></div>
-        <p>Only current dissertation cases and active intake items appear here.</p>
-      </div>
-      <div id="counts" class="home-kpis"></div>
-      <div id="study-attention" class="attention-summary"></div>
+      <section class="rw-panel"><div class="rw-panel-head"><h2>Study integrity</h2><a class="rw-link" href="#study-integrity" data-rw-nav="study-integrity">Review protocol and data quality ›</a></div><div id="rw-integrity-glance" aria-live="polite"></div></section><section class="rw-panel"><div class="rw-panel-head"><h2>Participant progress</h2><a class="rw-link" href="#participants" data-rw-nav="participants">All participants ›</a></div><div id="rw-participant-status"></div></section>
+      <details class="rw-advanced"><summary>Study-wide tasks and records</summary><div id="study-wide-tasks"></div></details>
+      <details class="rw-advanced"><summary>Additional summaries</summary><div id="today-section"><div id="counts" class="home-kpis"></div><div id="study-attention" class="attention-summary"></div></div></details>
     </section>
-
-    <section id="weekly-schedule-section" class="admin-home-section" aria-label="This week">
-      <div id="weekly-schedule-dashboard"></div>
-    </section>
-
-    <section id="study-overview-section" class="admin-home-section" aria-labelledby="study-overview-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Study Health</p>
-          <h2 id="study-overview-title">Dissertation Cases</h2>
-          <div class="case-filter-controls">
-            <button id="archived-cases-toggle" class="quiet case-filter-toggle" type="button" aria-pressed="false" hidden>Show archived cases</button>
-            <button id="test-cases-toggle" class="quiet case-filter-toggle" type="button" aria-pressed="false" hidden>Show QA cases</button>
-          </div>
-        </div>
-        <p>Phase, latest data, and the next decision you need to make.</p>
-      </div>
-      <div id="study-case-list" class="study-case-grid"></div>
-    </section>
-
-    <section id="study-ioa-section" class="admin-home-section" aria-label="Study IOA">
-      <div id="study-ioa"></div>
-    </section>
-
-    <section id="observer-team-section" class="admin-home-section" aria-label="Observer team">
-      <div id="observer-team"></div>
-    </section>
-
-    <section id="intake-queue-section" class="admin-home-section" aria-labelledby="intake-queue-title">
+    <section id="rw-participants" data-rw-page="participants" hidden>
+      <header class="rw-page-head"><div><h1>Participants</h1><p>Enrollment, preparation and participant records.</p></div></header>
+      <nav class="rw-section-links" aria-label="Participant sections"><a href="#rw-preparation-section" data-rw-nav="rw-preparation-section">Checklists</a><a href="#current-records-section" data-rw-nav="current-records-section">Current records</a><a href="#intake-queue-section" data-rw-nav="intake-queue-section">Intake queue</a><a href="#archived-records-section" data-rw-nav="archived-records-section">Archived records</a></nav><section class="rw-panel" id="rw-preparation-section"><div id="rw-preparation-board" aria-label="Research preparation and follow-ups"></div></section><details class="rw-advanced" id="current-records-section"><summary>Current research records</summary><div id="rw-participant-list"></div></details>
+      <details class="rw-advanced"><summary>Intake queue</summary><section id="intake-queue-section" class="admin-home-section" aria-labelledby="intake-queue-title">
       <div class="section-heading">
         <div><p class="eyebrow">Intake</p><h2 id="intake-queue-title">Active intake requests</h2></div>
-        <p>Only submitted or approved requests stay in this queue.</p>
+        <p>Submitted and approved requests.</p>
       </div>
       <div id="intake-list" class="card-grid"></div>
+    </section></details>
+    <details class="rw-advanced" id="archived-records-section"><summary>Archived research records</summary><p class="rw-note">Read-only records. Export coded data in Data &amp; Exports.</p><button id="archived-cases-toggle" class="quiet case-filter-toggle" type="button" aria-pressed="false" hidden>Show archived cases</button><div id="archived-case-list" class="study-case-grid"></div><a class="rw-link" href="#data-exports" data-rw-nav="data-exports">Open data exports ›</a></details>
     </section>
-
-    <section id="observer-calibration-section" class="admin-home-section"><div class="section-heading"><div><p class="eyebrow">Calibration</p><h2>Sam · Observer Practice</h2><p>Review practice submissions side by side on a dedicated comparison page.</p></div><a class="dashboard-link" href="/research-admin/sam-calibration.html">Open Calibration Comparison →</a></div></section><section id="observer-training-section" class="admin-home-section admin-secondary-section" aria-label="Observer training">
+    <section id="rw-calendar" data-rw-page="calendar" hidden>
+      <header class="rw-page-head"><div><h1>Calendar</h1><p>Plan observations and manage assignments.</p></div></header>
+      <nav class="rw-section-links" aria-label="Calendar sections"><a href="#spring-planner-section" data-rw-nav="spring-planner-section">Semester plan &amp; sign-ups</a><a href="#weekly-schedule-section" data-rw-nav="weekly-schedule-section">Official weekly assignments</a></nav><div class="rw-info"><strong>Plan → official assignment → attendance → data collection</strong><span>Confirm the observation time and participant readiness. Create the assignment, then confirm attendance on the observation day.</span></div>
+      <section id="spring-planner-section" class="admin-home-section" aria-label="Semester planning"><div id="spring-planner-admin"></div></section>
+      <details class="rw-advanced"><summary>Official live assignments · weekly schedule</summary><section id="weekly-schedule-section" class="admin-home-section" aria-label="This week">
+      <div id="weekly-schedule-dashboard"></div>
+    </section></details>
+    </section>
+    <section id="rw-research-data" data-rw-page="research-data" hidden>
+      <header class="rw-page-head"><div><h1>Research Data</h1><p>Teacher fidelity and student behavior.</p></div></header>
+      <section class="rw-panel"><div class="rw-panel-head"><h2>Outcome graphs</h2></div><div id="rw-outcome-view" data-outcome="teacher"></div></section>
+      <section class="rw-panel"><div class="rw-panel-head"><h2>Latest finalized observations</h2></div><div id="rw-data-table"></div></section>
+    </section>
+    <section id="rw-study-integrity" data-rw-page="study-integrity" hidden>
+      <header class="rw-page-head"><div><h1>Study Integrity</h1><p>Protocol checks, IOA and data quality.</p></div></header>
+      <div class="rw-info"><strong>Working protocol · December 2026</strong><span>Verify against the approved protocol. The 20-day target is advisory.</span></div>
+      <details class="rw-advanced"><summary>Working protocol</summary><div id="rw-protocol-register"></div></details>
+      <div id="rw-integrity" aria-label="Evidence-based integrity review"></div><section class="rw-panel" id="rw-delivery-reliability-section"><div id="rw-delivery-reliability" aria-label="Independent delivery reliability assignments"></div></section>
+      <details class="rw-advanced"><summary>Classroom IOA summaries</summary><section id="study-ioa-section" class="admin-home-section" aria-label="Study IOA">
+      <div id="study-ioa"></div>
+    </section></details>
+    </section>
+    <section id="rw-observer-team" data-rw-page="observer-team" hidden>
+      <header class="rw-page-head"><div><h1>Observer Team</h1><p>Observer access, training and calibration.</p></div></header>
+      <section id="observer-team-section" class="admin-home-section" aria-label="Observer team">
+      <div id="observer-team"></div>
+    </section>
+      <section id="observer-calibration-section" class="admin-home-section"><div class="section-heading"><div><p class="eyebrow">Calibration</p><h2>Observer practice comparison</h2><p>Compare practice scores.</p></div><a class="dashboard-link" href="/research-admin/sam-calibration.html">Open Calibration Comparison →</a></div></section>
+      <section id="observer-training-section" class="admin-home-section admin-secondary-section" aria-label="Observer training">
       <details class="admin-deep-dive">
-        <summary><span>Observer Training Details</span><small>Nora/Kai scores, questions, feedback, and clearance controls</small></summary>
+        <summary><span>Observer Training Details</span><small>Practice scores, questions, feedback and clearance controls</small></summary>
         <div id="observer-training-dashboard"></div>
       </details>
     </section>
+    </section>
+    <section id="rw-game-studio" data-rw-page="game-studio" hidden>
+      <header class="rw-page-head"><div><h1>Game Studio</h1><p>Create, review and test participant games.</p></div></header>
+      <section class="rw-panel"><div class="rw-panel-head"><h2>Authoring workspaces</h2></div><div id="rw-studio-list"></div></section>
+      <details class="rw-advanced" id="qa-case-tools"><summary>QA cases and test-account tools</summary><section id="study-overview-section" class="admin-home-section" aria-labelledby="study-overview-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">TEST ENVIRONMENT</p>
+          <h2 id="study-overview-title">QA records</h2>
+          <div class="case-filter-controls">
+            <button id="test-cases-toggle" class="quiet case-filter-toggle" type="button" aria-pressed="false" hidden>Show QA cases</button>
+          </div>
+        </div>
+        <p>Test cases are excluded from study outcomes. Archived cases are read-only.</p>
+      </div>
+      <div id="study-case-list" class="study-case-grid"></div>
+    </section></details>
+    </section>
+    <section id="rw-measures" data-rw-page="teacher-measures" hidden>
+      <header class="rw-page-head"><div><h1>Teacher Measures</h1><p>Import, score and review teacher measures.</p></div></header>
+      <div class="rw-info"><strong>Measure records</strong><span>Record completion in participant records. Import coded responses here. Keep originals and qualitative data in approved storage.</span></div>
+      <section class="rw-panel" id="rw-teacher-measures-section"><div id="rw-teacher-measures" aria-label="Coded teacher measures reconciliation"></div></section>
+    </section>
+    <section id="rw-data-exports" data-rw-page="data-exports" hidden>
+      <header class="rw-page-head"><div><h1>Data &amp; Exports</h1><p>Prepare coded research data for analysis.</p></div></header>
+      <div class="rw-info"><strong>Before analysis</strong><span>Review source counts, revisions, flags and original records.</span></div><section class="rw-panel"><div id="rw-analysis-package" aria-label="Complete coded research package"></div></section><section class="rw-panel"><div class="rw-panel-head"><h2>Teacher-report datasets</h2><a class="rw-link" href="#teacher-measures" data-rw-nav="teacher-measures">Open Teacher Measures ›</a></div><p class="rw-note">Export item responses and factor scores in Teacher Measures.</p></section>
+      <section class="rw-panel"><div class="rw-panel-head"><h2>Quick exports</h2></div><div id="rw-export-center"></div></section>
+    </section>
   </section>
-  <section id="detail-view" hidden><div class="detail-navigation no-print"><button id="back-home" class="quiet">← Research Admin</button><button id="print-intake" class="quiet">Print / Save PDF</button></div><div id="detail"></div></section>
-</main></body></html>
+  <section id="detail-view" hidden><div class="detail-navigation no-print"><button id="back-home" class="quiet" type="button">Back to workspace</button><button id="print-intake" class="quiet">Print / Save PDF</button></div><div id="detail"></div></section>
+</div></main></body></html>
 

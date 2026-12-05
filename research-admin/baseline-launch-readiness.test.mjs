@@ -53,7 +53,7 @@ assert.match(migration,/grant execute on function public\.research_admin_record_
 
 const ui=fs.readFileSync(new URL('./operations-ui.mjs',import.meta.url),'utf8');
 assert.match(ui,/At least one trained observer formally cleared for baseline/);
-assert.match(ui,/Online qualification or supported-calibration readiness alone does not open Baseline/);
+assert.match(ui,/Baseline requires at least one observer cleared for independent collection/);
 assert.doesNotMatch(ui,/primary_researcher\|\|x\.status==='qualified'/);
 
 console.log('Setup -> Baseline launch-readiness regression checks passed.');
