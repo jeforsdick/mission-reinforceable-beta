@@ -1,4 +1,4 @@
-import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261205-phase1';
+import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261205-roles1';
 const root=document.getElementById('spring-planner-admin');
 function load(){
  const state=window.__mrResearchAdminState;

@@ -83,20 +83,24 @@ assert.equal(activePlan({...a,live:{status:'needs_reschedule'}}),false);
 const candidates=replacementCandidates(cancelled,[cancelled,historical,reservedPhase,blocked],'2027-01-05');
 assert.equal(candidates[0].date,'2027-01-11');
 assert.ok(candidates.every(x=>x.date<'2027-01-12'));
-const review=ioaReview([a,cancelled,{...a,id:'approved',claim_status:'approved',observation_date:'2027-01-07'}],[{tier:1,phase:'baseline',finalized:4,formal_ioa:1,summary_only:1}],'2027-01-05')[0].phases[0];
+const review=ioaReview([a,cancelled,{...a,id:'approved',role_plan:{primary_id:'collector-1',secondary_id:'collector-2'},observation_date:'2027-01-07'}],[{tier:1,phase:'baseline',finalized:4,formal_ioa:1,summary_only:1}],'2027-01-05')[0].phases[0];
 assert.equal(review.count,2);
 assert.equal(review.completed,4);
 assert.equal(review.formal,1);
 assert.equal(review.summaryOnly,1);
 assert.equal(review.actualGap,1);
 assert.equal(review.approved,1);
+assert.equal(review.primary,1);
+assert.equal(review.paired,1);
+assert.equal(review.primaryGap,1);
+assert.equal(coverage([{...a,availability:[{observer_id:'a'},{observer_id:'b'}]}])[0].phases[0].paired,0,'multiple available collectors are not actual paired coverage');
 assert.equal(review.remainingPriority,2);
 console.log('Disruption, replacement and distinct formal IOA checks passed.');
 
 
 // Approved reservations use the existing guarded assignment RPC, not a bypass.
 import {isApprovedUnlinked,reconcileApprovedAssignments} from './spring-assignment-sync.mjs';
-const candidate=(id,extra={})=>({...a,id,tier:1,teacher_initials:'AB',school:'Example Elementary',phase:'baseline',observation_date:'2027-01-05',status:'open',claim_status:'approved',claimed_by:'observer',time_confirmed:true,...extra});
+const candidate=(id,extra={})=>({...a,id,tier:1,teacher_initials:'AB',school:'Example Elementary',phase:'baseline',observation_date:'2027-01-05',status:'open',role_plan:{primary_id:'collector-1',secondary_id:'collector-2',allow_priority_solo:false},time_confirmed:true,...extra});
 const plan=(tier,initials='AB',school='Example Elementary')=>({tier,teacher_initials:initials,school});
 const ref=(tier,initials='AB',phase='baseline')=>({tier,teacher_initials:initials,current_phase:phase,case_id:'real-'+tier});
 const readiness={today:'2027-01-05',plan_targets:[plan(1),plan(2),plan(3),plan(4),plan(5)],real_cases:[ref(1),ref(3,'AB','intervention'),ref(4,'XX'),ref(5),ref(5)]};
@@ -104,7 +108,7 @@ const rowsToSync=[
  candidate('ready'),candidate('server-block',{observation_date:'2027-01-06'}),candidate('no-case',{tier:2}),
  candidate('wrong-phase',{tier:3}),candidate('wrong-identity',{tier:4}),candidate('duplicate-case',{tier:5}),
  candidate('no-time',{time_confirmed:false}),candidate('past',{observation_date:'2027-01-04'}),candidate('invalid-date',{observation_date:'2027-02-30'}),
- candidate('wrong-school',{school:'Other School'}),candidate('pending',{claim_status:'requested'}),candidate('unclaimed',{claimed_by:null}),
+ candidate('wrong-school',{school:'Other School'}),candidate('pending',{role_plan:null,availability:[{observer_id:'observer',eligible:true}]}),candidate('unclaimed',{role_plan:null}),
  candidate('linked',{live_slot_id:'already'}),candidate('held',{status:'hold'}),candidate('disrupted',{disruption:{resolution:'pending'}}),candidate('superseded',{superseded_at:'2026-12-05'})
 ];
 let syncCalls=[];
@@ -128,7 +132,7 @@ assert.match(synced.waiting.get('past'),/Past/);
 assert.match(synced.waiting.get('invalid-date'),/invalid/);
 assert.deepEqual(syncCalls.filter(c=>c.name==='research_admin_link_spring_slot').map(c=>c.args.target_slot_id),['ready','server-block']);
 assert.equal(isApprovedUnlinked(candidate('ready')),true);
-assert.equal(isApprovedUnlinked(candidate('pending',{claim_status:'requested'})),false);
+assert.equal(isApprovedUnlinked(candidate('pending',{role_plan:null,availability:[{observer_id:'observer',eligible:true}]})),false);
 syncCalls=[];
 await reconcileApprovedAssignments(syncClient,[candidate('already-linked',{live_slot_id:'live-ready'})],{today:'2027-01-05'});
 assert.equal(syncCalls.length,0);

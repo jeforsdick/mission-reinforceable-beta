@@ -1,5 +1,5 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-phase1";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-roles1";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
