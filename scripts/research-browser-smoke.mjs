@@ -74,6 +74,8 @@ function installFixture({mode,data}){
   slot.live_slot_id=liveId;
   slot.claim_status='approved';
   liveSlots.push({id:liveId,case_id:fixture.caseId,observation_date:'2027-01-05',planned_start_time:'13:15',planned_end_time:'13:45',status:'needs_assignment',attendance_status:'unchecked',primary_observer_id:otherObserver,secondary_observer_id:fixture.observerId,secondary_role:'formal_ioa',case_code_snapshot:'CASE-FICTIONAL-BROWSER',routine_label_snapshot:'Fictional work routine'});
+  liveSlots.push({...liveSlots[0],id:'fixture-future',observation_date:'2027-01-07',case_code_snapshot:'CASE-FUTURE-FIXTURE',status:'confirmed',attendance_status:'student_present'});
+  liveSlots.push({...liveSlots[0],id:'fixture-other',primary_observer_id:otherObserver,secondary_observer_id:null,case_code_snapshot:'CASE-NOT-MINE'});
   window.__mrFixtureAttendance=()=>{liveSlots[0].status='confirmed';liveSlots[0].attendance_status='student_present';};
  }
  const record=(name,args)=>window.__mrFixtureCalls.push({name,args:structuredClone(args||{})});
@@ -316,6 +318,16 @@ try{
  const collector=await pageFor('collector');const cp=collector.page;
  await cp.goto(origin+'/observer/');await visible(cp,'#portal-view');
  await textHas(cp,'#assignment-list','Awaiting attendance confirmation');
+ await textHas(cp,'#my-schedule','My Day Schedule');
+ assert.equal(await cp.locator('#assignment-list .assignment-card').count(),1);
+ assert.ok(!(await cp.locator('#assignment-list').textContent()).includes('CASE-NOT-MINE'));
+ assert.ok(!(await cp.locator('#assignment-list').textContent()).includes('CASE-FUTURE-FIXTURE'));
+ assert.equal(await cp.locator('#observer-training').evaluate(el=>el.open),false);
+ assert.equal(await cp.locator('#observer-additional-tools').evaluate(el=>el.open),false);
+ await cp.locator('#next-assignment-button').click();await textHas(cp,'#assignment-list','CASE-FUTURE-FIXTURE');
+ assert.equal(await cp.locator('#schedule-date').inputValue(),'2027-01-07');
+ await cp.locator('#schedule-today').click();await textHas(cp,'#assignment-list','Awaiting attendance confirmation');
+ assert.equal(await cp.locator('#schedule-date').inputValue(),'2027-01-05');
  // Assigned observations must appear above the semester sign-up calendar on the observer dashboard.
  assert.ok(await cp.evaluate(()=>Boolean(document.getElementById('my-schedule').compareDocumentPosition(document.getElementById('spring-signup')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'Assigned sessions precede sign-up calendar');
  const assignedBox=await cp.locator('#my-schedule').boundingBox(),calendarBox=await cp.locator('#spring-signup').boundingBox();
@@ -326,6 +338,9 @@ try{
  await visible(cp,'#assignment-list .open-session');
  await cp.locator('#assignment-list .open-session').click();
  await visible(cp,'#session-preflight');await textHas(cp,'#preflight-targets','Fictional fidelity target');
+ await textHas(cp,'#session-preflight','Observation briefing');
+ assert.equal(await cp.locator('#start-live-observation').isEnabled(),true);
+ assert.equal(await cp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_observer_start_observation').length),0,'Opening briefing must not start collection');
  assert.equal(await cp.locator('#start-live-observation').isEnabled(),true);
  await cp.locator('#start-live-observation').click();await visible(cp,'#collection-view');
  assert.equal(await cp.locator('#interval-total').textContent(),'120');

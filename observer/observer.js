@@ -1,5 +1,5 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-roles1";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-day1";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
@@ -93,29 +93,38 @@ function canStartSlot(slot) {
   if(slot.primary_observer_id===observerId) return onlineTrainingComplete;
   return slot.secondary_observer_id===observerId;
 }
+// Official assignments only; availability and provisional role plans stay in the sign-up calendar.
+let assignedSlots=[],selectedScheduleDate=null,nextAssignedDate=null;
 function renderAssignments(slots) {
-  if (!slots.length) {
-    $("assignment-list").innerHTML = '<p class="empty-state">Nothing is currently assigned to you.</p>';
-    return;
+  if(Array.isArray(slots)){
+    assignedSlots=slots.filter(slot=>slot.primary_observer_id===observerId||slot.secondary_observer_id===observerId)
+      .sort((a,b)=>String(a.observation_date).localeCompare(String(b.observation_date))||String(a.planned_start_time).localeCompare(String(b.planned_start_time)));
   }
-  $("assignment-list").innerHTML = slots.map((slot) => {
-    const role=roleLabel(slot,observerId);
-    const open=canOpenSlot(slot);
-    const today=slot.observation_date===DENVER_TODAY();
-    const action=slot.status==="completed"?"View Completed":today&&canStartSlot(slot)?"Open Session":"View Session";
+  const today=DENVER_TODAY(),day=selectedScheduleDate||today;
+  const daily=assignedSlots.filter(slot=>slot.observation_date===day);
+  $("schedule-date").value=day;
+  $("schedule-day-label").textContent=(day===today?"Today · ":"")+dateLabel(day);
+  $("schedule-day-count").textContent=daily.length+" assigned observation"+(daily.length===1?"":"s");
+  nextAssignedDate=assignedSlots.find(slot=>slot.observation_date>day&&!["cancelled","needs_reschedule"].includes(slot.status))?.observation_date||null;
+  $("next-assignment-day").hidden=!nextAssignedDate;
+  $("next-assignment-label").textContent=nextAssignedDate?"Next assigned day: "+dateLabel(nextAssignedDate):"";
+  $("assignment-list").innerHTML=daily.length?daily.map(slot=>{
+    const role=roleLabel(slot,observerId),open=canOpenSlot(slot),isToday=slot.observation_date===today;
+    const action=slot.status==="completed"?"View completed":isToday&&canStartSlot(slot)?"Open briefing":"View session";
+    const status=slot.status==="needs_assignment"&&slot.primary_observer_id?"Awaiting attendance confirmation":slot.status==="needs_reschedule"&&slot.attendance_status==="student_absent"?"Student absent · needs reschedule":humanStatus(slot.status);
     return `<article class="assignment-card ${escapeHtml(slot.status)}">
       <div class="assignment-main">
-        <strong>${escapeHtml(dateLabel(slot.observation_date))} · ${escapeHtml(slot.case_code_snapshot||"Case")}</strong>
-        <span>${escapeHtml(slot.routine_label_snapshot||"Routine")} · ${escapeHtml(timeLabel(slot.planned_start_time))}–${escapeHtml(timeLabel(slot.planned_end_time))}</span>
-        <small>${escapeHtml(slot.status==="needs_assignment"&&slot.primary_observer_id?"Awaiting attendance confirmation":slot.status==="needs_reschedule"&&slot.attendance_status==="student_absent"?"Student absent · needs reschedule":humanStatus(slot.status))}</small>
+        <strong>${escapeHtml(timeLabel(slot.planned_start_time))}–${escapeHtml(timeLabel(slot.planned_end_time))} · ${escapeHtml(slot.case_code_snapshot||"Case")}</strong>
+        <span>${escapeHtml(slot.routine_label_snapshot||"Routine")}</span>
+        <small>${escapeHtml(status)}</small>
       </div>
       <div class="assignment-actions">
         <span class="assignment-role">${escapeHtml(role)}</span>
         ${open?`<button class="primary-button open-session" data-slot="${escapeHtml(slot.id)}" type="button">${escapeHtml(action)}</button>`:""}
       </div>
     </article>`;
-  }).join("");
-  document.querySelectorAll(".open-session").forEach((button)=>button.addEventListener("click",()=>openSession(button.dataset.slot)));
+  }).join(""):'<p class="empty-state">No observations assigned for '+(day===today?"today":"this day")+'. Use the calendar below to check availability.</p>';
+  $("assignment-list").querySelectorAll(".open-session").forEach(button=>button.addEventListener("click",()=>openSession(button.dataset.slot)));
 }
 
 // Private, server-filtered notices. Acknowledgment is not a research observation or a confirmation of travel.
@@ -127,6 +136,9 @@ function clearObserverAccess(){
  stopTimer();
  if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
  observerId=null;clearanceStatus="pending";observerType=null;onlineTrainingComplete=false;
+ assignedSlots=[];selectedScheduleDate=null;nextAssignedDate=null;
+ $("schedule-date").value="";$("schedule-day-label").textContent="";$("schedule-day-count").textContent="";$("next-assignment-label").textContent="";$("next-assignment-day").hidden=true;$("schedule-notices-wrap").hidden=true;
+ $("observer-training").open=false;$("observer-additional-tools").open=false;
  currentPacket=null;collection=null;practiceMode=false;
  try{sessionStorage.removeItem(SESSION_HANDOFF_KEY);}catch{}
  const planner=$("spring-planner-observer");planner?._mrPlannerAbort?.abort();
@@ -141,19 +153,21 @@ async function loadScheduleNotices(){
  const root=$("schedule-notices");
  if(!root)return;
  const token=++noticeLoad;
+ $("schedule-notices-wrap").hidden=true;
  root.innerHTML='<p class="empty-state">Checking schedule notices…</p>';
  try{
   const result=await client.rpc("research_observer_spring_notices");
   if(result.error)throw result.error;
   if(token!==noticeLoad||$("portal-view").hidden)return;
   const rows=Array.isArray(result.data)?result.data:[];
+  $("schedule-notices-wrap").hidden=rows.length===0;
   root.innerHTML=rows.length?rows.map(n=>'<article class="mrp-observer-notice"><div><strong>Observation will not take place</strong><p>'+escapeHtml(dateLabel(n.observation_date))+' · '+escapeHtml(timeLabel(n.planned_start))+'–'+escapeHtml(timeLabel(n.planned_end))+'</p><small>Do not travel. Check updated assignments.</small></div>'+(n.acknowledged_at?'<span class="mrp-notice-ack">Acknowledged</span>':'<button type="button" class="mrp-button" data-ack-notice="'+escapeHtml(n.id)+'">Acknowledge</button>')+'</article>').join(''):'<p class="empty-state">No recent schedule notices.</p>';
   root.querySelectorAll('[data-ack-notice]').forEach(button=>button.addEventListener('click',async()=>{
    button.disabled=true;
    try{const response=await client.rpc("research_observer_ack_spring_notice",{target_notice_id:button.dataset.ackNotice});if(response.error)throw response.error;await loadScheduleNotices();}
    catch(err){button.disabled=false;window.alert(err.message||'Could not acknowledge notice.');}
   }));
- }catch(err){if(token===noticeLoad)root.innerHTML='<p class="empty-state">Schedule notices could not load. Refresh and contact the researcher before traveling.</p>';}
+ }catch(err){if(token===noticeLoad){$("schedule-notices-wrap").hidden=false;root.innerHTML='<p class="empty-state">Schedule notices could not load. Refresh and contact the researcher before traveling.</p>';}}
 }
 async function loadPortal() {
   practiceMode=false;
@@ -271,6 +285,7 @@ async function openSession(slotId) {
   currentPacket=result.data;
   renderSession();
   show("session-view");
+  window.scrollTo(0,0);
 }
 
 function renderSession() {
@@ -851,9 +866,12 @@ $("password-setup-request-form").addEventListener("submit",requestPasswordSetup)
 document.querySelectorAll(".open-training-link").forEach((link)=>link.addEventListener("click",openTraining));
 $("sign-out").addEventListener("click",signOut);
 $("unauthorized-signout").addEventListener("click",signOut);
-$("back-to-schedule").addEventListener("click",loadPortal);
+$("back-to-schedule").addEventListener("click",()=>{window.scrollTo(0,0);void loadPortal();});
+$("schedule-date").addEventListener("change",()=>{selectedScheduleDate=$("schedule-date").value||DENVER_TODAY();renderAssignments();});
+$("schedule-today").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();renderAssignments();});
+$("next-assignment-button").addEventListener("click",()=>{if(nextAssignedDate){selectedScheduleDate=nextAssignedDate;renderAssignments();}});
 $("refresh-assigned-sessions").addEventListener("click",()=>{if(!$("portal-view").hidden)void loadPortal();});
-$("submitted-back").addEventListener("click",loadPortal);
+$("submitted-back").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();window.scrollTo(0,0);void loadPortal();});
 $("test-live-cue").addEventListener("click",beep);
 $("start-live-observation").addEventListener("click",beginCollection);
 $("start-practice-observation").addEventListener("click",openPractice);
