@@ -7,9 +7,9 @@
   <title>Observer Account | Mission: Reinforceable</title>
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1">
   <link rel="stylesheet" href="/assets/site/site.css">
-  <link rel="stylesheet" href="/observer/observer.css?v=20261205-copy2">
+  <link rel="stylesheet" href="/observer/observer.css?v=20261205-day1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261205-roles1"></script>
+  <script type="module" src="/observer/observer.js?v=20261205-day1"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -60,46 +60,57 @@
           <div>
             <p class="eyebrow">Observer Center</p>
             <h1 id="observer-name">Observer</h1>
-            <p>Training and observation assignments.</p>
+            <p>Review today's assignments, then open an observation to begin.</p>
           </div>
           <button id="sign-out" class="secondary-button" type="button">Sign out</button>
         </div>
 
         <nav class="observer-account-nav" aria-label="Observer account sections">
-          <a class="open-training-link" href="https://www.missionreinforceable.com/observe/">Training</a>
+          <a href="#my-schedule">My Day Schedule</a>
           <a href="#spring-signup">Sign up for observations</a>
-          <a href="#my-schedule">My Confirmed Sessions</a>
+          <a href="#observer-training">Training &amp; practice</a>
           <a id="research-admin-return" href="/research-admin/" hidden>← Research Admin</a>
         </nav>
 
-        <section class="mrp-observer-notices" aria-label="Schedule notices"><h2>Schedule notices</h2><p>Check your notices before traveling.</p><div id="schedule-notices" aria-live="polite"></div></section><section class="dr-observer-section" aria-label="Independent delivery fidelity reviews"><h2>Delivery fidelity reviews</h2><div id="observer-delivery-reliability" aria-live="polite"></div></section><section id="spring-signup" aria-label="Spring fieldwork sign-up"><div id="spring-planner-observer"></div></section>
-
-        <section id="my-schedule" class="observer-card">
-          <div class="section-heading">
-            <div><h2>My Confirmed Sessions</h2><p>Approved assignments appear here. Refresh after attendance is confirmed to open the session.</p></div>
-            <button id="refresh-assigned-sessions" class="secondary-button" type="button">Refresh assignments</button>
+        <section id="my-schedule" class="observer-card day-schedule">
+          <div class="section-heading day-schedule-heading">
+            <div><h2>My Day Schedule</h2><p>Choose an assigned observation to review its briefing and collect data.</p></div>
+            <button id="refresh-assigned-sessions" class="secondary-button" type="button">Refresh</button>
           </div>
+          <div class="day-schedule-toolbar">
+            <div class="day-schedule-date"><strong id="schedule-day-label"></strong><span id="schedule-day-count" aria-live="polite"></span></div>
+            <div class="day-schedule-controls">
+              <label class="schedule-date-label" for="schedule-date">Choose a date<input id="schedule-date" type="date"></label>
+              <button id="schedule-today" class="secondary-button" type="button">Today</button>
+            </div>
+          </div>
+          <div id="schedule-notices-wrap" class="day-schedule-notices" hidden><h3>Schedule notices</h3><div id="schedule-notices" aria-live="polite"></div></div>
           <div id="assignment-list" class="assignment-list"></div>
+          <div id="next-assignment-day" class="next-assignment-day" hidden><span id="next-assignment-label"></span><button id="next-assignment-button" class="text-button" type="button">View day</button></div>
         </section>
 
-        <div class="observer-home-grid">
-          <section class="observer-card hub-card">
-            <p class="eyebrow">Training</p>
-            <h2 id="training-status-label">Checking training…</h2>
+        <section id="spring-signup" aria-label="Spring fieldwork sign-up"><div id="spring-planner-observer"></div></section>
+
+        <details class="observer-card observer-extra" id="observer-training">
+          <summary>Training &amp; practice <span id="training-status-label">Checking training…</span></summary>
+          <div class="observer-extra-content">
             <p id="training-status-help"></p>
-            <a class="primary-button button-link open-training-link" href="https://www.missionreinforceable.com/observe/">Open Observer Training</a>
-          </section>
+            <p><strong id="readiness-status">Training pending</strong><br><span id="readiness-help">Training and calibration required.</span></p>
+            <div class="training-actions">
+              <a class="secondary-button button-link open-training-link" href="https://www.missionreinforceable.com/observe/">Open Observer Training</a>
+              <button id="start-practice-observation" class="secondary-button" type="button">Start Practice Observation</button>
+            </div>
+            <p class="collector-help">Practice uses Sam's fictional BIP and is separate from research data.</p>
+          </div>
+        </details>
 
-          <section class="observer-card hub-card">
-            <p class="eyebrow">Live Collection</p>
-            <h2 id="readiness-status">Training pending</h2>
-            <p id="readiness-help">Training and calibration required.</p>
-          </section>
-        </div>
-
-        <section class="observer-card" aria-label="Practice observation"><div class="section-heading"><div><p class="eyebrow">Practice / calibration</p><h2>Start Observation</h2></div></div><p>Practice using Sam's fictional BIP. Practice scores are saved separately from research data.</p><button id="start-practice-observation" class="primary-button" type="button">Start Practice Observation</button></section>
-
-        <section class="observer-card" aria-label="Manual observation fallback"><div class="section-heading"><div><p class="eyebrow">Backup collection</p><h2>Start without a scheduled session</h2></div></div><p>Use only for scheduler problems and assigned cases. Clearance and phase are verified.</p><button id="manual-options-button" class="secondary-button" type="button">Find Authorized Cases</button><div id="manual-controls" hidden><label>Case<select id="manual-case-select"></select></label><label>Why are you starting without the scheduler?<textarea id="manual-reason" rows="2" maxlength="400" placeholder="Describe the scheduling issue (at least 10 characters)"></textarea></label><button id="manual-start-button" class="primary-button" type="button">Continue to Observation Setup</button></div><p id="manual-message" class="message" role="status"></p></section>
+        <details class="observer-card observer-extra" id="observer-additional-tools">
+          <summary>Additional tools</summary>
+          <div class="observer-extra-content">
+            <section aria-label="Independent delivery fidelity reviews"><h3>Delivery fidelity reviews</h3><div id="observer-delivery-reliability" aria-live="polite"></div></section>
+            <section class="observer-backup" aria-label="Manual observation fallback"><h3>Start without a scheduled session</h3><p>Use only for scheduler problems and assigned cases. Clearance and phase are verified.</p><button id="manual-options-button" class="secondary-button" type="button">Find Authorized Cases</button><div id="manual-controls" hidden><label>Case<select id="manual-case-select"></select></label><label>Why are you starting without the scheduler?<textarea id="manual-reason" rows="2" maxlength="400" placeholder="Describe the scheduling issue (at least 10 characters)"></textarea></label><button id="manual-start-button" class="primary-button" type="button">Continue to Observation Setup</button></div><p id="manual-message" class="message" role="status"></p></section>
+          </div>
+        </details>
       </section>
 
       <section id="session-view" hidden>
@@ -126,13 +137,14 @@
             <div class="preflight-grid"><div><strong>Prevent</strong><p id="practice-bip-prevent"></p></div><div><strong>Teach</strong><p id="practice-bip-teach"></p></div><div><strong>Reinforce</strong><p id="practice-bip-reinforce"></p></div><div><strong>Respond</strong><p id="practice-bip-respond"></p></div></div>
           </section>
           <section class="observer-card">
+            <h2>Observation briefing</h2>
             <div class="preflight-grid">
               <div><span>Target routine</span><strong id="session-routine"></strong></div>
               <div><span>Student target behavior</span><p id="session-behavior"></p></div>
             </div>
           </section>
           <section class="observer-card">
-            <div class="section-heading"><div><p class="eyebrow">Teacher fidelity</p><h2>Review before you begin</h2></div><p>The checklist is locked to this case for this session.</p></div>
+            <div class="section-heading"><div><p class="eyebrow">Teacher fidelity</p><h2>Review before you begin</h2></div><p>The checklist is specific to this session. Use the 15-second cue for student behavior recording and score teacher fidelity independently.</p></div>
             <div id="preflight-targets" class="preflight-targets"></div>
           </section>
           <div class="preflight-actions">

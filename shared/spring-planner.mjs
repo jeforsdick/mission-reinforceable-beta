@@ -254,7 +254,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    '<div class="mrp-message" role="status" aria-live="polite">'+e([message,assignmentSummary].filter(Boolean).join(' '))+'</div>'+
    '<div class="mrp-calendar" aria-label="'+e(monthName(month))+' calendar"><div class="mrp-weekdays">'+['Mon','Tue','Wed','Thu','Fri'].map(d=>'<div>'+d+'</div>').join('')+'</div><div class="mrp-grid">'+monthGrid(month).map(d=>dayCell(d,byDate.get(d))).join('')+'</div></div>'+
    '<section class="mrp-mobile-agenda"><h3>'+e(shortDate(mobileDay))+'</h3><div>'+ (dayRows.length?dayRows.map(event).join(''):'<p>No observations scheduled.</p>')+'</div></section>'+
-   '<p class="mrp-calendar-foot">'+(adminView()?'No Friday observations. Draft slots do not enable collection.':'Monday–Thursday. Approved assignments appear in My Confirmed Sessions.')+'</p>'+
+   '<p class="mrp-calendar-foot">'+(adminView()?'No Friday observations. Draft slots do not enable collection.':'Monday–Thursday. Approved assignments appear in My Day Schedule.')+'</p>'+
    coveragePanel()+management()+
    '<dialog class="mrp-dialog" aria-labelledby="mrp-dialog-title"><div class="mrp-dialog-content"></div></dialog></section>';
  }
@@ -319,7 +319,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(peers.length){const pair=[r,peers[0]].sort((a,b)=>a.planned_start.localeCompare(b.planned_start));actions='<div class="mrp-pair"><strong>Same-school double observation</strong><p>'+pair.map(x=>e(initials(x)+' · '+timeRange(x))).join('<br>')+'</p><small>60 minutes of observation, plus classroom transition.</small></div>'+btn('Sign up for both observations','request-pair','data-ids="'+e(pair.map(x=>x.id).join(','))+'"')+btn('Sign up for this observation only','request',attrs,true);}
    else actions=btn('Sign up for this observation','request',attrs);
   }else if(s==='requested')actions=btn('Withdraw request','release',attrs,true);
-  else if(s==='approved')actions='<p>Planned '+e(r.planned_role==='primary'?'primary':'IOA')+' observer. This is not an official collection assignment yet. Contact the researcher to change your availability.</p><button type="button" class="mrp-button mrp-outline" data-act="my-schedule">My Confirmed Sessions</button>';
+  else if(s==='approved')actions='<p>Planned '+e(r.planned_role==='primary'?'primary':'IOA')+' observer. This is not an official collection assignment yet. Contact the researcher to change your availability.</p><button type="button" class="mrp-button mrp-outline" data-act="my-schedule">My Day Schedule</button>';
   else actions='<p>This observation is already reserved.</p>';
   if(!preview&&s==='approved'&&r.time_confirmed&&!r.live_slot_id)actions+=btn('Add to my calendar','calendar',attrs,true);
   body.innerHTML='<div class="mrp-dialog-head"><div><p class="mrp-kicker">'+e(shortDate(r.observation_date))+'</p><h3 id="mrp-dialog-title">'+e(initials(r))+' · '+e(r.school)+'</h3></div><button type="button" class="mrp-close" data-act="close" aria-label="Close">×</button></div>'+
