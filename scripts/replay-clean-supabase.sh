@@ -39,6 +39,9 @@ docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postg
 echo "Testing authenticated fictional research RPCs in the disposable local database..."
 docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/fictional-research-rpc-local-test.sql
 
+echo "Testing multi-observer availability and explicit roles in the disposable local database..."
+docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/spring-availability-local-test.sql
+
 echo "Running repository migration-order and architecture checks..."
 node --test scripts/supabase-migration-order.test.mjs
 

@@ -1,6 +1,6 @@
 // Reconcile approved reservations using the existing server-side assignment guard.
  // No writes from observer/researcher-preview views. No implicit solo assignments.
-export const isApprovedUnlinked=r=>Boolean(r?.status==='open'&&r.claim_status==='approved'&&r.claimed_by&&!r.live_slot_id&&!r.superseded_at&&!r.disruption);
+export const isApprovedUnlinked=r=>Boolean(r?.status==='open'&&r.role_plan?.primary_id&&!r.live_slot_id&&!r.superseded_at&&!r.disruption);
 const dateOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
 const safeReason=error=>{
  const s=String(error?.message||error||'');
@@ -23,6 +23,7 @@ export async function reconcileApprovedAssignments(client,rows,{today,active=()=
  const eligible=[];
  for(const row of candidates){
   if(!dateOk(row.observation_date)||row.observation_date<now){waiting.set(row.id,'Past or invalid date. Review the reservation.');continue;}
+  if(row.role_plan?.primary_eligible===false||row.role_plan?.secondary_eligible===false){waiting.set(row.id,'Review observer qualification and availability.');continue;}
   if(row.time_confirmed!==true){waiting.set(row.id,'Confirm the observation time.');continue;}
   eligible.push(row);
  }
@@ -51,7 +52,7 @@ export async function reconcileApprovedAssignments(client,rows,{today,active=()=
   if(!active())break;
   attempted++;
   try{
-   const result=await client.rpc('research_admin_link_spring_slot',{target_slot_id:row.id,target_case_id:c.case_id,allow_priority_solo:false});
+   const result=await client.rpc('research_admin_link_spring_slot',{target_slot_id:row.id,target_case_id:c.case_id,allow_priority_solo:row.role_plan.allow_priority_solo===true});
    if(result.error)throw result.error;
    if(typeof result.data!=='string'||!result.data)throw Error('Assignment was not confirmed');
    created.push({planId:row.id,liveId:result.data});

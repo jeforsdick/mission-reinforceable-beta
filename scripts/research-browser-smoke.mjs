@@ -55,10 +55,15 @@ function installFixture({mode,data}){
   fixture.tables.research_observers[0].observer_type='trained_observer';
  }
  const liveId='5f1c8000-0000-4000-8000-000000000020',otherObserver='5f1c8000-0000-4000-8000-000000000021';
- let participantReady=false;
+ let participantReady=false,availability=[],rolePlans=[];
  const liveSlots=fixture.tables.research_observation_schedule_slots;
  if(mode==='scheduler'){
-  for(const row of fixture.tables.research_spring_planner_slots.slice(0,2)){row.claimed_by=otherObserver;row.claim_status='requested';row.state='requested';}
+  for(const row of fixture.tables.research_spring_planner_slots.slice(0,2))availability.push({slot_id:row.id,observer_id:otherObserver,eligible:true});
+  const secondCollector='5f1c8000-0000-4000-8000-000000000022';
+  fixture.tables.research_observers.push({id:secondCollector,display_name:'Second independent collector',observer_code:'SECOND-FIXTURE',observer_type:'trained_observer',active:true});
+  fixture.tables.research_observer_accounts.push({observer_id:secondCollector,auth_user_id:'fixture-second-user',active:true});
+  fixture.tables.research_spring_planner_members.push({observer_id:secondCollector,enabled:true});
+  availability.push({slot_id:fixture.tables.research_spring_planner_slots[0].id,observer_id:secondCollector,eligible:true});
   fixture.tables.research_observers.push({id:otherObserver,display_name:'Fictional IOA observer',observer_code:'IOA-FIXTURE',observer_type:'trained_observer',active:true});
   fixture.tables.research_observer_accounts.push({observer_id:otherObserver,auth_user_id:'fixture-other-user',active:true});
   fixture.tables.research_spring_planner_members.push({observer_id:otherObserver,enabled:true});
@@ -124,23 +129,25 @@ function installFixture({mode,data}){
     }
     case 'research_admin_observer_training_dashboard':return ok([]);
     case 'research_admin_spring_ioa_progress':return ok([]);
+    case 'research_admin_spring_availability_review':return ok({availability,plans:rolePlans,researcher_ids:[fixture.observerId]});
     case 'research_admin_delivery_reliability_dashboard':return ok({reviewers:[],assignments:[],candidates:[]});
     case 'research_admin_teacher_measures_dashboard':return ok({cases:fixture.cases.map(c=>({case_id:c.id,study_id:c.study_id,archived:false,phase_history:c.phase_history,measures:[],weeks:[]})),responses:[]});
     case 'research_admin_procedural_fidelity_dashboard':return ok({participant_id:fixture.participantId,case_id:fixture.caseId,history:[],components:[]});
     case 'research_admin_weekly_checkins':return ok([]);
     case 'research_observer_spring_notices':return ok([]);
     case 'research_observer_delivery_tasks':return ok({authorized:false,tasks:[]});
-    case 'research_spring_planner_manage':{
-     if(mode!=='scheduler'||args.action!=='approve'||args.target_ids?.length!==2)return bad('Unexpected admin planner action');
-     for(const row of fixture.tables.research_spring_planner_slots.filter(r=>args.target_ids.includes(r.id)))row.claim_status='approved';
-     return ok(true);
+    case 'research_admin_spring_plan_roles':{
+     const row=fixture.tables.research_spring_planner_slots.find(r=>r.id===args.target_slot_id);
+     if(mode!=='scheduler'||!row||args.target_primary_id!==otherObserver||args.target_primary_id===args.target_secondary_id)return bad('Unexpected planned role selection');
+     rolePlans=rolePlans.filter(x=>x.slot_id!==row.id);
+     rolePlans.push({slot_id:row.id,primary_id:args.target_primary_id,secondary_id:args.target_secondary_id,allow_priority_solo:args.target_allow_priority_solo,primary_eligible:true,secondary_eligible:true});return ok(true);
     }
     case 'research_admin_link_spring_slot':{
      const row=fixture.tables.research_spring_planner_slots.find(r=>r.id===args.target_slot_id);
-     if(mode!=='scheduler'||!row||row.tier!==1||row.claim_status!=='approved'||row.live_slot_id||args.target_case_id!==fixture.caseId||args.allow_priority_solo!==false)return bad('Unexpected assignment attempt');
+     if(mode!=='scheduler'||!row||row.tier!==1||!rolePlans.some(x=>x.slot_id===row.id&&x.primary_id===otherObserver)||row.live_slot_id||args.target_case_id!==fixture.caseId||args.allow_priority_solo!==false)return bad('Unexpected assignment attempt');
      if(!participantReady)return bad('Required consent, eligibility, and measurement preparation must be documented before assignment');
      row.live_slot_id=liveId;
-     liveSlots.push({id:liveId,case_id:fixture.caseId,observation_date:row.observation_date,planned_start_time:row.planned_start,planned_end_time:row.planned_end,status:'needs_assignment',attendance_status:'unchecked',primary_observer_id:fixture.observerId,secondary_observer_id:otherObserver,secondary_role:'formal_ioa',case_code_snapshot:'CASE-FICTIONAL-BROWSER',routine_label_snapshot:'Fictional work routine'});
+     liveSlots.push({id:liveId,case_id:fixture.caseId,observation_date:row.observation_date,planned_start_time:row.planned_start,planned_end_time:row.planned_end,status:'needs_assignment',attendance_status:'unchecked',primary_observer_id:otherObserver,secondary_observer_id:rolePlans.find(x=>x.slot_id===row.id).secondary_id,secondary_role:'formal_ioa',case_code_snapshot:'CASE-FICTIONAL-BROWSER',routine_label_snapshot:'Fictional work routine'});
      return ok(liveId);
     }
     case 'research_admin_spring_attendance':{
@@ -162,7 +169,7 @@ function installFixture({mode,data}){
     case 'research_spring_signup_list':return ok({allowed:mode==='volunteer'||mode==='collector',slots:['volunteer','collector'].includes(mode)?fixture.tables.research_spring_planner_slots.filter(s=>s.status==='open'&&!s.live_slot_id):[]});
     case 'research_spring_signup_change':
      if(mode!=='volunteer'||args.action!=='request'||args.target_ids?.length!==2)return bad('Unexpected reservation request');
-     for(const s of fixture.tables.research_spring_planner_slots)if(args.target_ids.includes(s.id)){s.state='requested';s.claim_status='requested';s.claimed_by=fixture.observerId;}
+     for(const s of fixture.tables.research_spring_planner_slots)if(args.target_ids.includes(s.id)){s.state='requested';}
      return ok(true);
     default:record('UNEXPECTED RPC '+name);return bad('Unknown fixture RPC '+name);
    }
@@ -262,37 +269,47 @@ try{
 
  const volunteer=await pageFor('volunteer',{width:390,height:844});await volunteer.page.goto(origin+'/observer/');await visible(volunteer.page,'#portal-view');await textHas(volunteer.page,'#spring-planner-observer','Fictional Academy');
  await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda [data-id="'+slots[0].id+'"]').click();await visible(volunteer.page,'#spring-planner-observer dialog[open]');
- await volunteer.page.locator('#spring-planner-observer dialog [data-act="request-pair"]').click();await textHas(volunteer.page,'#spring-planner-observer','Sign-up request sent');
+ await volunteer.page.locator('#spring-planner-observer dialog [data-act="request-pair"]').click();await textHas(volunteer.page,'#spring-planner-observer','Availability saved');
  assert.equal(await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda .mrp-phase-intervention').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 242, 230)');
  const calls=await volunteer.page.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_spring_signup_change'));assert.equal(calls.length,1);assert.deepEqual([...calls[0].args.target_ids].sort(),[slots[0].id,slots[1].id].sort());
  assert.equal(await volunteer.page.locator('#spring-planner-observer [data-id="'+slots[2].id+'"]').count(),0);
  await volunteer.page.locator('#sign-out').click();await visible(volunteer.page,'#login-view');assert.equal(await volunteer.page.locator('#spring-planner-observer').textContent(),'');await unknown(volunteer.page);await volunteer.ctx.close();
  console.log('Mobile volunteer: paired sign-up, held-slot exclusion and sign-out cleanup passed.');
 
- // Exercise the actual calendar approval and automatic assignment controls without any production requests.
+ // Exercise explicit independent primary and IOA choices, then readiness and attendance gates.
  const scheduler=await pageFor('scheduler');const sp=scheduler.page;
  await sp.goto(origin+'/research-admin/#spring-planner-section');await visible(sp,'#home-view');
  await textHas(sp,'#spring-planner-admin','Fictional Academy');
- await sp.locator('#spring-planner-admin .mrp-management').filter({hasText:'Manage sign-ups and access'}).locator('summary').click();
- await sp.locator('#spring-planner-admin [data-act="approve-all"]').click();
- await textHas(sp,'#spring-planner-admin','2 approved reservations waiting.');
  const firstEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]';
  const secondEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[1].id+'"]';
+ assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),0,'Availability must not create assignments');
+ await sp.locator(firstEvent).click();await textHas(sp,'#spring-planner-admin dialog','Collector availability (2)');
+ assert.equal(await sp.locator('#spring-planner-admin dialog select[name="primary_id"]').inputValue(),'');
+ await sp.locator('#spring-planner-admin dialog select[name="primary_id"]').selectOption('5f1c8000-0000-4000-8000-000000000021');
+ await sp.locator('#spring-planner-admin dialog select[name="secondary_id"]').selectOption('5f1c8000-0000-4000-8000-000000000022');
+ await sp.locator('#spring-planner-admin dialog [data-role-form] button[type="submit"]').click();
+ await textHas(sp,'#spring-planner-admin','1 reviewed role plan waiting.');
  await sp.locator(firstEvent).click();await textHas(sp,'#spring-planner-admin dialog','Complete required participant preparation.');
  await sp.locator('#spring-planner-admin dialog [data-act="close"]').click();
+ await sp.locator(secondEvent).click();await textHas(sp,'#spring-planner-admin dialog','Collector availability (1)');
+ await sp.locator('#spring-planner-admin dialog select[name="primary_id"]').selectOption('5f1c8000-0000-4000-8000-000000000021');
+ await sp.locator('#spring-planner-admin dialog [data-role-form] button[type="submit"]').click();
+ await textHas(sp,'#spring-planner-admin','2 reviewed role plans waiting.');
  await sp.locator(secondEvent).click();await textHas(sp,'#spring-planner-admin dialog','Waiting for participant enrollment.');
  await sp.locator('#spring-planner-admin dialog [data-act="close"]').click();
- assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),1);
+ const before=await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length);
+ assert.ok(before>=1);
  await sp.evaluate(()=>window.__mrFixtureReady());
  await sp.locator('#spring-planner-admin [data-act="refresh"]').click();
  await textHas(sp,'#spring-planner-admin','1 assignment created.');
  await sp.locator(firstEvent).click();await visible(sp,'#spring-planner-admin dialog [data-act="attendance-present"]');
+ await textHas(sp,'#spring-planner-admin dialog','Second independent collector');
  await sp.locator('#spring-planner-admin dialog [data-act="attendance-present"]').click();
  await textHas(sp,'#spring-planner-admin','Attendance confirmed.');
- assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),2,'Already linked reservations must not be linked again');
+ assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),before+1,'Already linked roles must not be linked again');
  assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_spring_attendance').length),1);
  await unknown(sp);await scheduler.ctx.close();
- console.log('Admin approval: early reservation retained, readiness retried, assignment created once, attendance confirmed.');
+ console.log('Explicit independent primary + IOA roles, readiness, assignment creation and attendance passed.');
 
  const collector=await pageFor('collector');const cp=collector.page;
  await cp.goto(origin+'/observer/');await visible(cp,'#portal-view');
