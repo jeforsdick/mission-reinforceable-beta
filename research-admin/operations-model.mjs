@@ -1,4 +1,4 @@
-import {interventionTiming} from './research-timing.mjs?v=20261205-batch2';
+import {interventionTiming} from './research-timing.mjs?v=20261205-fourweeks1';
 import { correctionEvent, observationAttention } from './observations-model.mjs';
 export const CHECKLIST = [
   ['teacher_consent','Teacher consent'],['parent_permission','Parent/guardian permission'],['student_assent','Student assent'],
@@ -64,12 +64,10 @@ export function observationSummary(item,now=new Date()){
   };
 }
 export function interventionElapsed(item,now=new Date()){
-  const effective=(item.phase_history||[]).filter(row=>row.phase==='intervention'&&/^\d{4}-\d{2}-\d{2}$/.test(row.effective_date||'')).sort((a,b)=>a.effective_date.localeCompare(b.effective_date))[0]?.effective_date;
-  if(!effective)return null;
-  const current=denverToday(now),startMs=Date.parse(`${effective}T00:00:00Z`),currentMs=Date.parse(`${current}T00:00:00Z`);
-  if(!Number.isFinite(startMs)||!Number.isFinite(currentMs)||currentMs<startMs)return null;
-  const days=Math.floor((currentMs-startMs)/86400000);
-  return {effectiveDate:effective,days,weeks:days/7,minimumMet:days>=28}; // Legacy descriptive calendar duration; not the December working review rule.
+  const timing=interventionTiming(item,observationSummary(item).rows,denverToday(now));
+  if(!timing)return null;
+  const days=Math.max(0,Math.round((Date.parse(timing.end)-Date.parse(timing.start))/86400000)+1);
+  return {effectiveDate:timing.start,days,weeks:days/7,minimumMet:timing.durationMet,instructionalWeeks:timing.instructionalWeeks,scheduledDays:timing.days}; // Calendar duration retained separately from the advisory instructional-week target.
 }
 export function gameReadiness(item){
   const p=item.prepared_content||{},missing=[];
@@ -134,8 +132,8 @@ export function nextAction(item,now=new Date()){
   if(phase==='intervention'){
     const timing=interventionTiming(item,stats.rows,denverToday(now));
     if(!timing)return 'Confirm intervention timing before reviewing the data for a phase decision.';
-    if(!timing.reviewDue)return 'Intervention is active. Continue classroom observations and weekly measures; '+timing.days+' of 20 scheduled instructional dates elapsed (working estimate).';
-    return timing.mastery?'20-day and ≥90% targets met. Review stability, trend and protocol.':'Review fidelity and the 20-day target. Consult the committee about extensions.';
+    if(!timing.reviewDue)return 'Intervention is active. Continue classroom observations and weekly measures; '+timing.instructionalWeeks+' of 4 instructional weeks completed; '+timing.days+' scheduled instructional dates elapsed (advisory).';
+    return timing.mastery?'Four-week and three-score ≥90% working targets met. Review stability, trend and protocol.':'Four-week review due. Review fidelity and exposure; consult the committee about extensions.';
   }
   if(phase==='maintenance'){
     if(stats.maintenance===0) return 'Record the first maintenance observation.';

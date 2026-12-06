@@ -1,6 +1,6 @@
 // Authenticated Research Admin only. Read-only, paginated evidence loading.
-import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261205-dyads1';
-import {researchCases,participantLabel,PHASE_LABELS,dateKey} from './research-workspace-model.mjs';
+import { buildIntegrity, MONITOR_VERSION } from './study-integrity-model.mjs?v=20261205-fourweeks1';
+import {researchCases,participantLabel,PHASE_LABELS,dateKey} from './research-workspace-model.mjs?v=20261205-fourweeks1';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=(n,d)=>d>0&&n!==null?Math.round(1000*n/d)/10+'%':'—';
 const out=(v)=>v===null||v===undefined?'—':e(v);
@@ -66,7 +66,8 @@ export function integrityMarkup(report,state,{filter='all',category='all'}={}){
  (caseReports.some(x=>x.measurementAudit)?'<div class="rw-table-scroll"><table class="rw-table"><thead><tr><th>Participant</th><th>Linked primary / summaries</th><th>Raw arithmetic discrepancies</th><th>Original / revised summary review</th><th>Not-observed intervals</th><th>Recomputed / recorded formal pairs*</th><th>Timing review*</th></tr></thead><tbody>'+caseReports.map(x=>{const a=x.measurementAudit;return '<tr><td>'+e(participantLabel(x.c,state))+'</td><td>'+(a?a.linkedPrimary+' / '+a.summaries:'—')+'</td><td>'+(a?a.rawScoreMismatch+'; '+a.invalidRaw+' invalid':'—')+'</td><td>'+(a?a.summaryMismatch+' / '+a.revisionReview:'—')+'</td><td>'+(a?a.notObservedIntervals:'—')+'</td><td>'+(a?.comparisonEvidenceAvailable?a.formalRecomputed+' / '+a.formalRecorded:'—')+'</td><td>'+(a?.comparisonEvidenceAvailable?a.formalTimingReview:'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="rw-empty">No raw observation evidence available to recalculate yet.</p>')+'<p class="rw-note">*Current IOA rules include mutual No Opportunity and exclude intervals not observed by either observer. Confirm scoring rules before final export.</p></section>'+
  '<section class="rw-panel"><div class="rw-panel-head"><h2>Intervention delivery and reports</h2></div><p class="rw-note">Delivery IOA requires independent scoring.</p>'+
  (caseReports.some(x=>x.delivery)?caseReports.filter(x=>x.delivery).map(x=>{const d=x.delivery,a=d.adherence;return '<article class="si-delivery"><div class="si-delivery-head"><strong>'+e(participantLabel(x.c,state))+'</strong>'+button(x.c,'intervention','Review delivery')+'</div><div class="si-delivery-grid">'+[
- ['Elapsed instructional dates',d.days+' / 20','Excludes today'],
+ ['Completed instructional weeks',d.instructionalWeeks+' / 4',d.reviewDate?'Projected review: '+d.reviewDate:'No review date in current school calendar'],
+ ['Elapsed instructional dates',d.days,'Separate exposure calendar count; excludes today'],
  ['Expected mission days',a?out(a.expectedMissionDays):'—',a?out(a.excusedStudyDays)+' excused':'Availability evidence unavailable'],
  ['Completed expected missions',a?out(a.completedExpectedMissionDays):'—','Non-QA completed mission days'],
  ['Primary delivery reviews',out(d.reviewed)+' / '+d.expected,'Daily and weekly due periods'],

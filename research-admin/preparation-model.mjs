@@ -1,6 +1,6 @@
 // Research preparation: derived requirements plus append-only logistical follow-up.
-import {CHECKLIST,MEASURES,baselineReadiness,gamePreparationReadiness,currentByKey,observerBaselineReady} from './operations-model.mjs';
-import {WORKING_PROTOCOL as P,researchCases,validStudyCode,participantLabel,dateKey,interventionEstimate,finalizedRows,pendingTasks} from './research-workspace-model.mjs';
+import {CHECKLIST,MEASURES,baselineReadiness,gamePreparationReadiness,currentByKey,observerBaselineReady} from './operations-model.mjs?v=20261205-fourweeks1';
+import {WORKING_PROTOCOL as P,researchCases,validStudyCode,participantLabel,dateKey,interventionEstimate,finalizedRows,pendingTasks} from './research-workspace-model.mjs?v=20261205-fourweeks1';
 export const STUDY_TASKS=[
  ['protocol_review','Confirm approved protocol','Study governance','study-integrity','Verify approved design, intervention duration and maintenance schedule.'],
  ['approved_storage','Verify approved research storage','Study governance','data-exports','Verify approved storage and access before collection or import.'],
@@ -108,7 +108,7 @@ export function casePreparation(c,ref,events,plan=null,today=dateKey()){
   const iv=interventionEstimate(c,today);
   const orientation=checklist.intervention_orientation;
   later.push(evidence(map,key,'intervention_orientation','Intervention orientation','Intervention',orientation?.status==='complete'&&dateValid(orientation.status_date)&&orientation.status_date<=today,'Record intervention orientation.'));
-  if(iv?.reviewDue)later.push(evidence(map,key,'intervention_decision','Review intervention duration and fidelity','Intervention',false,'Review 20 instructional days, fidelity and trend. Consult the committee about extensions.'));
+  if(iv?.reviewDue)later.push(evidence(map,key,'intervention_decision','Review intervention duration and fidelity','Intervention',false,'Review four completed instructional weeks, mission exposure, fidelity, stability and trend. Consult the committee about extensions.'));
  }else if(phase==='maintenance'){
   later.push(evidence(map,key,'maintenance_review','Review follow-up observations','Maintenance',finalizedRows(c).filter(r=>r.phase==='maintenance'&&r.observation_date<=today).length>=3,'Three planned weekly probes; confirm withdrawal and exceptions.'));
   later.push(measure('tses_post','TSES Post'),measure('urp_ir','URP-IR'),measure('teacher_interview','Teacher interview'));

@@ -31,7 +31,7 @@ activation.invalidate('overview');
 assert.deepEqual(activation.enter('overview'),{first:true,changed:false});
 activation.reset();
 assert.deepEqual(activation.enter('calendar'),{first:true,changed:true});
-assert.equal(WORKING_PROTOCOL.instructionalDays,20);
+assert.equal(WORKING_PROTOCOL.instructionalWeeks,4);
 assert.equal(WORKING_PROTOCOL.studentIntervals,120);
 assert.equal(countInstructionalDays('2027-01-15','2027-01-19'),2);
 assert.equal(countInstructionalDays('2027-03-29','2027-04-05'),0);

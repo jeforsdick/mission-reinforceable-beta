@@ -1,7 +1,7 @@
 import {ordinaryResearchTasks} from './dyad-tracker-storage.mjs?v=20261205-checkbox1';
 // Research-first read model. No phase transitions, reminders, or mutations here.
 import { isStudyDay } from './procedural-fidelity.mjs';
-import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming,validStudyDate,scorePercent,phaseOnDate,phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
+import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming,validStudyDate,scorePercent,phaseOnDate,phaseEpisodes} from './research-timing.mjs?v=20261205-fourweeks1';
 export const PAGES = Object.freeze([
  {id:'overview',label:'Overview',group:'Research',icon:'dashboard',description:'Today, next actions, and study progress.'},
  {id:'participants',label:'Participants',group:'Research',icon:'users',description:'Enrollment, preparation, and individual research records.'},
@@ -35,7 +35,7 @@ export function createPageActivation(){
 }
 // Researcher-confirmed working specification; not an IRB approval record or a new launch gate.
 export const WORKING_PROTOCOL=Object.freeze({
- version:'2026-12-04-working',design:'Concurrent multiple-probe across dyads',
+ version:'2026-12-05-working-four-weeks',design:'Concurrent multiple-probe across dyads',
  baselineMinimums:[6,8,10,12,14],initialProbes:3,intermittent:'At least weekly and at intervention introduction in another dyad',finalProbes:3,
  ...TIMING_TARGETS,interventionObservationsPerWeek:3,
  maintenanceWeeks:[1,2,3],maintenanceBackupWeeks:[4,5],
