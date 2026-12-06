@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {baselineReadiness,CHECKLIST} from './operations-model.mjs';
 import {buildIntegrity} from './study-integrity-model.mjs';
-import {interventionTiming,eligibleStudyDates,phaseOnDate} from './research-timing.mjs';
+import {interventionTiming,eligibleStudyDates,phaseOnDate,instructionalReviewDate} from './research-timing.mjs';
 import {COMPONENTS,weekStart} from './procedural-fidelity.mjs';
 import {TABLES,captureResearchData} from './analysis-export-sources.mjs';
 import {DATASETS,buildAnalysisPackage,packageZip} from './analysis-export-model.mjs';
@@ -160,9 +160,10 @@ for(let i=0;i<5;i++){
  for(const d of [bl[0],iv[0],mt[0]])c.coaching_contacts.push({id:uid(),contact_date:d,format:'in_person',provider_role:'bcba',focuses:['consultation'],approximate_duration_minutes:20,recorded_at:at(d),brief_note:marker});
  oracle.set(case_id,{tier,bl,iv,mt,ivDays,withdraw,expected:nDays-1,completed:nDays-3});
  const during={...c,current_phase:'intervention',phase_history:phase_history.slice(0,2),case_active:true,participant_active:true,prepared_content:{reminders_enabled:true}};
- const reviewDay=shift(ivDays[19],1);
+ const reviewDay=instructionalReviewDate(iv[0]);
  const t=interventionTiming(during,c.observation_data.observations,reviewDay);
- eq(t.days,20);eq(t.reviewDue,true);
+ eq(t.instructionalWeeks,4);eq(t.days,eligibleStudyDates(iv[0],shift(reviewDay,-1)).length);eq(t.reviewDue,true);
+ eq(interventionTiming(during,c.observation_data.observations,shift(reviewDay,-1)).reviewDue,false);
  eq(c.phase_history.length,4,'advisory check must not mutate phase history');
 }
 const qa={...cases[0],id:uid(),study_id:'MR-DEMO-SIM',case_code:'CASE-DEMO-SIM',is_test:true};

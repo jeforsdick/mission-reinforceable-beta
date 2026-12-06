@@ -1,8 +1,8 @@
 // Authenticated Research Admin follow-up board. All mutations require an explicit reviewed action.
-import {preparationBoard,casePreparation,latestEvents} from './preparation-model.mjs?v=20261204-prep-1';
+import {preparationBoard,casePreparation,latestEvents} from './preparation-model.mjs?v=20261205-fourweeks1';
 import {dyadChecklistMarkup,dyadGlanceMarkup,trackerCards} from './dyad-checklist-ui.mjs?v=20261205-checkbox1';
 import {saveTrackerCheck} from './dyad-tracker-storage.mjs?v=20261205-checkbox1';
-import {participantLabel} from './research-workspace-model.mjs';
+import {participantLabel} from './research-workspace-model.mjs?v=20261205-fourweeks1';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const formatDate=d=>d?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'No date set';
 const id=t=>[t.scope,t.scopeKey,t.key].join('|');

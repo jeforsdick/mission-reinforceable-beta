@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validStudyDate,shiftDate,localStudyDate,canonicalPhases,phaseEpisodes,phaseOnDate,recordedPhasePeriod,eligibleStudyDates,periodObservationRows,interventionTiming,phaseHistoryIssues,scorePercent} from './research-timing.mjs';
+import {validStudyDate,shiftDate,localStudyDate,canonicalPhases,phaseEpisodes,phaseOnDate,recordedPhasePeriod,eligibleStudyDates,periodObservationRows,interventionTiming,phaseHistoryIssues,scorePercent,completedInstructionalWeeks,instructionalReviewDate} from './research-timing.mjs';
 import {interventionEstimate,countInstructionalDays} from './research-workspace-model.mjs';
 import {phasePeriod,schoolDays,actualPhase,deriveAdherence} from './study-integrity-model.mjs';
 import {actualDates,timingWarnings,scoreResponse} from './teacher-measures-model.mjs';
@@ -47,7 +47,29 @@ const t=interventionTiming(active,rows,'2027-02-12');
 assert.equal(t.days,20);assert.equal(t.observations,3);assert.equal(t.mastery,true);assert.equal(t.reviewDue,true);
 assert.deepEqual(interventionEstimate(active,'2027-02-12'),t);
 assert.equal(interventionTiming(active,rows,'2027-02-11').days,19);
-assert.equal(interventionTiming(active,rows,'2027-02-11').reviewDue,false);
+assert.equal(interventionTiming(active,rows,'2027-02-10').reviewDue,false);
+assert.equal(interventionTiming(active,rows,'2027-02-11').reviewDue,true);
+assert.equal(interventionTiming(active,rows,'2027-02-11').instructionalWeeks,4);
+assert.equal(interventionTiming(active,rows,'2027-02-11').reviewDate,'2027-02-11');
+assert.equal(interventionTiming(active,rows,'2027-02-11').durationMet,true);
+assert.equal(interventionTiming(active,rows,'2027-01-14').instructionalWeeks,0);
+// The five proposed intervention starts have different numbers of instructional dates, but the same four rolling weeks.
+for(const [start,review,days] of [['2027-01-14','2027-02-11',19],['2027-01-25','2027-02-22',17],['2027-01-28','2027-02-25',17],['2027-02-03','2027-03-03',17],['2027-02-09','2027-03-09',17]]){
+ const planned={current_phase:'intervention',phase_history:[{phase:'intervention',effective_date:start}]};
+ const at=interventionTiming(planned,[],review);
+ assert.equal(at.reviewDate,review);assert.equal(at.days,days);assert.equal(at.instructionalWeeks,4);assert.equal(at.reviewDue,true);assert.equal(at.mastery,false);
+ assert.equal(interventionTiming(planned,[],shiftDate(review,-1)).reviewDue,false);
+ assert.equal(interventionTiming(planned,[],start).instructionalWeeks,0);
+ const closed={...planned,current_phase:'maintenance',phase_history:[...planned.phase_history,{phase:'maintenance',effective_date:review}]};
+ assert.equal(interventionTiming(closed,[],review).reviewDue,false);assert.equal(interventionTiming(closed,[],review).durationMet,true);
+}
+// Spring break is a full seven-day closure for a Monday-anchored period; partial weeks remain eligible.
+assert.equal(completedInstructionalWeeks('2027-03-22','2027-04-18'),3);
+assert.equal(completedInstructionalWeeks('2027-03-22','2027-04-25'),4);
+assert.equal(instructionalReviewDate('2027-03-22'),'2027-04-26');
+assert.equal(instructionalReviewDate('2027-05-25'),null);
+assert.equal(completedInstructionalWeeks('2027-01-14','2027-01-13'),0);
+assert.equal(instructionalReviewDate('2027-02-30'),null);
 assert.equal(interventionTiming(c,rows,'2027-02-12').reviewDue,false);
 assert.equal(interventionTiming(active,[...rows,row('2027-02-11',9,89)],'2027-02-12').mastery,false);
 assert.equal(interventionTiming(active,rows,'2027-01-14').observations,0);

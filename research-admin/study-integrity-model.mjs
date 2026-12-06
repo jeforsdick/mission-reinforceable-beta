@@ -1,12 +1,12 @@
 import {auditObservationEvidence} from './measurement-audit.mjs?v=20261205-batch2';
 import {reconciliationRows,scoreResponse} from './teacher-measures-model.mjs?v=20261205-batch2';
 // Read-only protocol monitor. No launch decisions or writes; use actual phase history, not provisional dates.
-import {WORKING_PROTOCOL as P,researchCases,finalizedRows,validPercent,dateKey,addDays} from './research-workspace-model.mjs';
+import {WORKING_PROTOCOL as P,researchCases,finalizedRows,validPercent,dateKey,addDays} from './research-workspace-model.mjs?v=20261205-fourweeks1';
 import {isStudyDay,weekStart,COMPONENTS} from './procedural-fidelity.mjs';
-import {CHECKLIST,MEASURES,baselineReadiness,currentByKey} from './operations-model.mjs';
-import {validStudyDate,canonicalPhases,phaseOnDate,recordedPhasePeriod,eligibleStudyDates,periodObservationRows,interventionTiming,phaseHistoryIssues,phaseEpisodes} from './research-timing.mjs?v=20261205-batch2';
+import {CHECKLIST,MEASURES,baselineReadiness,currentByKey} from './operations-model.mjs?v=20261205-fourweeks1';
+import {validStudyDate,canonicalPhases,phaseOnDate,recordedPhasePeriod,eligibleStudyDates,periodObservationRows,interventionTiming,phaseHistoryIssues,phaseEpisodes,completedInstructionalWeeks,instructionalReviewDate} from './research-timing.mjs?v=20261205-fourweeks1';
 
-export const MONITOR_VERSION='2026-12-05-integrity-2';
+export const MONITOR_VERSION='2026-12-05-integrity-four-weeks';
 const phaseKeys=['baseline','intervention','maintenance'];
 const dateOk=validStudyDate;
 export const resolvedPhases=canonicalPhases;
@@ -59,13 +59,13 @@ export function deliveryReview(c,evidence,today=dateKey()){
  const agree=completed.reduce((n,x)=>n+Number(x.agreements||0),0),disagree=completed.reduce((n,x)=>n+Number(x.disagreements||0),0),mutualNA=completed.reduce((n,x)=>n+Number(x.both_na||0),0);
  const sampleWeeks=[...new Set(completed.map(x=>weekStart(x.date)))].sort();
  const dueWeeks=[...new Set(expected.map(x=>weekStart(x.date)))].sort();
- return {period,days:days.length,weeks:weeks.length,expected:expected.length,reviewed:f?reviewed.length:null,missing:f?missing:null,failures:f?failures:null,percent:f&&applicable?100*yes/applicable:null,yes,applicable,independentRequired:Math.ceil(expected.length*P.proceduralIoaMinimum),independentReviewedTarget:f?Math.ceil(reviewed.length*P.proceduralIoaMinimum):null,independentVerified:comparable?completed.length:null,independentPending:comparable?pending.length:null,independentAgreement:comparable&&agree+disagree?100*agree/(agree+disagree):null,independentApplicableAgreement:comparable&&agree+disagree>mutualNA?100*(agree-mutualNA)/(agree+disagree-mutualNA):null,independentItems:{agree,disagree,mutualNA},sampleWeeks:comparable?sampleWeeks:null,dueWeeks,independentDaily:comparable?completed.filter(x=>x.scope==='daily').length:null,independentWeekly:comparable?completed.filter(x=>x.scope==='weekly').length:null,
+ return {period,days:days.length,instructionalWeeks:completedInstructionalWeeks(period.start,period.end),reviewDate:instructionalReviewDate(period.start),weeks:weeks.length,expected:expected.length,reviewed:f?reviewed.length:null,missing:f?missing:null,failures:f?failures:null,percent:f&&applicable?100*yes/applicable:null,yes,applicable,independentRequired:Math.ceil(expected.length*P.proceduralIoaMinimum),independentReviewedTarget:f?Math.ceil(reviewed.length*P.proceduralIoaMinimum):null,independentVerified:comparable?completed.length:null,independentPending:comparable?pending.length:null,independentAgreement:comparable&&agree+disagree?100*agree/(agree+disagree):null,independentApplicableAgreement:comparable&&agree+disagree>mutualNA?100*(agree-mutualNA)/(agree+disagree-mutualNA):null,independentItems:{agree,disagree,mutualNA},sampleWeeks:comparable?sampleWeeks:null,dueWeeks,independentDaily:comparable?completed.filter(x=>x.scope==='daily').length:null,independentWeekly:comparable?completed.filter(x=>x.scope==='weekly').length:null,
  reports:w?{expected:weeks.length,issued:reportRows.filter(r=>r.link_issued_at).length,completed:reportRows.filter(r=>r.completed_at).length}:null,adherence:a||null};
 }
 // Each check communicates what is observable. No auto-passing visual analysis, IRB, or observer-independent reliability.
 export function buildIntegrity(state,evidence={},today=dateKey()){
  const cases=researchCases(state),items=[],caseReports=[],study=[];
- check(items,null,'approved-protocol','review','Confirm approved protocol','Working plan: concurrent multiple-probe, 20 instructional days, 3 maintenance probes. Verify current IRB approval and committee decision.','overview','Governance');
+ check(items,null,'approved-protocol','review','Confirm approved protocol','Working plan: concurrent multiple-probe, four rolling instructional weeks, 3 maintenance probes. Shortened weeks count; fully closed seven-day periods do not. Verify current IRB approval and committee decision.','overview','Governance');
  const teacherData=data(evidence,'teacherResponses');
  const teacherRows=teacherData?reconciliationRows(teacherData):[];
  if(!teacherData)check(items,null,'external-measures','review','Teacher response evidence unavailable','Unable to load coded responses. Missing status unknown.','teacher-reconciliation','Data readiness');
@@ -180,7 +180,7 @@ export function buildIntegrity(state,evidence={},today=dateKey()){
   }
   if(ip){
    const timing=interventionTiming(c,finalizedRows(c),today),days=timing.days,ir=periodObservationRows(finalizedRows(c),c,'intervention',today),threshold=timing.mastery;
-   if(days>=P.instructionalDays||ip.closed)check(items,c,'intervention-decision',days<P.instructionalDays||!threshold?'review':'track','Intervention duration and fidelity review',days+' scheduled instructional days elapsed (calendar estimate); '+ir.length+' finalized observations; '+(threshold?'last three meet ≥90%':'three-observation ≥90% target not documented')+'. The three-point count does not establish stability or absence of downward trend. Verify actual eligibility, exposure and the committee decision for any extension.','intervention','Design');
+   if(timing.durationMet||ip.closed)check(items,c,'intervention-decision',!timing.durationMet||!threshold?'review':'track','Intervention duration and fidelity review',timing.instructionalWeeks+' of '+P.instructionalWeeks+' instructional weeks completed; '+days+' scheduled instructional days elapsed (separate calendar count); '+ir.length+' finalized observations; '+(threshold?'last three meet ≥90%':'three-observation ≥90% target not documented')+'. The three-point count does not establish stability or absence of downward trend. Verify actual eligibility, exposure and the committee decision for any extension.','intervention','Design');
    const fullWeeks=[...new Set(schoolDays(ip.start,ip.end).map(weekStart))].filter(w=>schoolDays(w,addDays(w,4)).every(d=>d>=ip.start&&d<=ip.end));
    const low=fullWeeks.filter(w=>ir.filter(r=>weekStart(r.observation_date)===w).length<P.interventionObservationsPerWeek);
    if(low.length)check(items,c,'intervention-frequency','track','Intervention observation frequency',low.length+' completed school week(s) below approximately three finalized observations. Review instructional disruptions; this is a planning target.','observations','Design');

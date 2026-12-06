@@ -1,11 +1,11 @@
 import {mountAnalysisExport} from './analysis-export-ui.mjs?v=20261205-copy2';
-import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-checkbox1';
+import {mountPreparationBoard} from './preparation-ui.mjs?v=20261205-fourweeks1';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-copy2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261205-copy2';
-import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-dyads1';
+import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-fourweeks1';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-checkbox1';
-import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-fourweeks1';
+import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs?v=20261205-fourweeks1';
 
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=v=>validPercent(v)?Number(v).toFixed(Number.isInteger(Number(v))?0:1)+'%':'—';
@@ -23,8 +23,8 @@ function action(c){
  if(c.current_phase==='intervention'){
   const x=interventionEstimate(c);
   if(!x)return 'Confirm the recorded intervention start.';
-  if(x.reviewDue)return 'Review fidelity and the 20-day target. Consult the committee about extensions.';
-  return 'Continue intervention and observations. '+x.days+' of 20 instructional days elapsed (calendar estimate).';
+  if(x.reviewDue)return 'Four-week review due. Review fidelity, trend, exposure and protocol before any phase change.';
+  return 'Continue intervention and observations. '+x.instructionalWeeks+' of '+P.instructionalWeeks+' instructional weeks completed; '+x.days+' scheduled mission days elapsed.';
  }
  return nextAction(c);
 }
@@ -115,7 +115,7 @@ function renderIntegrity(state,cases){
  mountDeliveryAdmin(document.getElementById('rw-delivery-reliability'),state.client,{isActive:()=>window.__mrResearchAdminState===state,onUpdate:()=>refreshIntegrity(state)});
  const protocol=[
  ['Design',P.design],['Baseline','3 initial overlapping probes; minima 6, 8, 10, 12, 14; weekly and cross-dyad probes; 3 final consecutive probes'],
- ['Intervention','20 eligible instructional days; approximately 3 observations per week; review ≥90% across 3 consecutive observations and trend'],
+ ['Intervention','Four rolling instructional weeks from actual intervention onset; shortened weeks count, fully closed seven-day blocks do not. Track actual mission exposure separately. Approximately 3 observations per week; review ≥90% across 3 consecutive observations, stability and trend. Advisory pending approved-protocol confirmation.'],
  ['Maintenance','3 planned weekly probes after withdrawal; weeks 4–5 as backup'],
  ['Observation','30 minutes simultaneous teacher fidelity and student behavior; 120 × 15-second partial intervals'],
  ['Classroom IOA','20% protocol minimum; 50% planning goal within each participant and phase'],
