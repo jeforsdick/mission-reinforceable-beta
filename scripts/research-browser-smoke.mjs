@@ -268,6 +268,8 @@ try{
  console.log('Researcher observer portal: read-only calendar preview and expired-session cleanup passed.');
 
  const volunteer=await pageFor('volunteer',{width:390,height:844});await volunteer.page.goto(origin+'/observer/');await visible(volunteer.page,'#portal-view');await textHas(volunteer.page,'#spring-planner-observer','Fictional Academy');
+ const mobileAssigned=await volunteer.page.locator('#my-schedule').boundingBox(),mobileCalendar=await volunteer.page.locator('#spring-signup').boundingBox();
+ assert.ok(mobileAssigned && mobileCalendar && mobileAssigned.y < mobileCalendar.y, 'Assigned sessions display above sign-up calendar on mobile');
  await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda [data-id="'+slots[0].id+'"]').click();await visible(volunteer.page,'#spring-planner-observer dialog[open]');
  await volunteer.page.locator('#spring-planner-observer dialog [data-act="request-pair"]').click();await textHas(volunteer.page,'#spring-planner-observer','Availability saved');
  assert.equal(await volunteer.page.locator('#spring-planner-observer .mrp-mobile-agenda .mrp-phase-intervention').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(224, 242, 230)');
@@ -314,6 +316,10 @@ try{
  const collector=await pageFor('collector');const cp=collector.page;
  await cp.goto(origin+'/observer/');await visible(cp,'#portal-view');
  await textHas(cp,'#assignment-list','Awaiting attendance confirmation');
+ // Assigned observations must appear above the semester sign-up calendar on the observer dashboard.
+ assert.ok(await cp.evaluate(()=>Boolean(document.getElementById('my-schedule').compareDocumentPosition(document.getElementById('spring-signup')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'Assigned sessions precede sign-up calendar');
+ const assignedBox=await cp.locator('#my-schedule').boundingBox(),calendarBox=await cp.locator('#spring-signup').boundingBox();
+ assert.ok(assignedBox && calendarBox && assignedBox.y < calendarBox.y, 'Assigned sessions display above sign-up calendar on desktop');
  assert.equal(await cp.locator('#assignment-list .open-session').count(),0);
  await cp.evaluate(()=>window.__mrFixtureAttendance());
  await cp.locator('#refresh-assigned-sessions').click();
