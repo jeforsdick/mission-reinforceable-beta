@@ -1,0 +1,47 @@
+'use strict';
+const service=require('../server/weekly-recap-service');
+const checkin=require('../server/weekly-checkin-service');
+const email=require('../server/weekly-recap-email');
+const assert=require('node:assert/strict');
+async function runWeekTests({service,checkin,email,assert}){
+ const p="PRACTICE-TEACHER",c="PRACTICE-CASE",window={week_start:"2027-01-11",week_end:"2027-01-15"},throughDate=window.week_end;
+ const phase=(date,phase,recorded_at=date+"T16:00:00Z",id=date+phase)=>({id,effective_date:date,phase,recorded_at});
+ const av=(day,reason,recorded_at=day+"T14:00:00Z",id=day+reason)=>({id,participant_id:p,case_id:c,study_date:day,reason,recorded_at});
+ const session=(id,day,mode="daily",extra={})=>({id,participant_id:p,case_id:c,mode,mission_id:"fictional-"+id,game_content_version:1,status:"completed",qa_mode:false,ended_at:day+"T20:00:00Z",...extra});
+ const base={participantId:p,caseId:c,history:[phase("2027-01-05","baseline"),phase("2027-01-11","intervention")],availability:[],sessions:[],window,throughDate};
+ const calc=(patch={})=>service.participantWeeklySummary({...base,...patch});
+ let x=calc({availability:[av("2027-01-12","teacher_unavailable"),av("2027-01-14","student_absent")],sessions:[session("a","2027-01-11"),session("b","2027-01-13","wild"),session("c","2027-01-14","crisis")]});
+ assert(x.expected_participation_days===4&&x.days_practiced===3&&x.missions_completed===3&&x.mission_mix.mystery===1,"excused day, student absence, wild mode");
+ x=calc({history:[phase("2027-01-05","baseline"),phase("2027-01-13","intervention")],sessions:[session("a","2027-01-12"),session("b","2027-01-13","mystery"),session("c","2027-01-15","daily",{game_content_version:2}),session("d","2027-01-16")]});
+ assert(x.expected_participation_days===3&&x.days_practiced===2&&x.missions_completed===2,"midweek start, version preservation, weekend");
+ x=calc({availability:[av("2027-01-11","teacher_absent"),av("2027-01-12","teacher_unavailable","2027-01-12T14:00:00Z","x"),av("2027-01-12",null,"2027-01-12T15:00:00Z","y")],sessions:[session("a","2027-01-11"),session("b","2027-01-12"),session("q","2027-01-13","daily",{qa_mode:true})]});
+ assert(x.expected_participation_days===4&&x.days_practiced===1&&x.recorded_days_practiced===2&&x.excused_days_with_practice===1&&x.missions_completed===2,"teacher absence, correction, QA isolation, excused practice");
+ x=calc({availability:["11","12","13","14","15"].map(d=>av("2027-01-"+d,"teacher_unavailable"))});
+ assert(x.expected_participation_days===0&&x.days_practiced===0,"all days excused");
+ assert(email.participationMessage(0,0).lead==="Your check-in is ready!","zero expected neutral");
+ assert(email.participationMessage(0,5).detail.includes("what got in the way"),"zero practice supportive");
+ assert(email.participationMessage(3,4).detail.includes("Aim for one mission"),"partial encouragement");
+ assert(email.participationMessage(4,4).lead==="Fantastic consistency!","full participation");
+ assert(email.participationMessage(1,null).lead==="Here is your practice recap.","unknown denominator");
+ x=calc({throughDate:"2027-01-13",sessions:[session("a","2027-01-11"),session("b","2027-01-12","daily",{ended_at:"2027-01-13T03:00:00Z"}),session("c","2027-01-14")]});
+ assert(x.expected_participation_days===3&&x.days_practiced===2,"Denver date and elapsed days");
+ x=calc({history:[phase("2027-01-11","intervention"),phase("2027-01-14","maintenance")],sessions:[session("a","2027-01-13"),session("b","2027-01-14")]});
+ assert(x.expected_participation_days===3&&x.missions_completed===1,"no post-intervention gameplay");
+ assert(checkin.interventionWeekContext([phase("2027-01-11","intervention"),phase("2027-01-14","maintenance")],"2027-01-15")===null,"no Friday recap after withdrawal");
+ assert(checkin.eligibleInterventionWeeks("2027-02-12","2027-02-12").length===0,"holiday-only overlap excluded");
+ assert(checkin.eligibleInterventionWeeks("2027-01-13","2027-01-15").length===1,"shortened week eligible");
+ let failed=false;try{calc({sessions:[session("a","2027-01-11","unrecognized")]})}catch{failed=true}assert(failed,"invalid mode fails, not zero");
+ failed=false;try{calc({sessions:[session("a","2027-01-11"),session("a","2027-01-11")]})}catch{failed=true}assert(failed,"duplicate row fails");
+ const fetcher=async(path,options)=>{assert(path.includes("participant_id=eq.")&&path.includes("case_id=eq."),"scoped read");assert(options.headers.Prefer==="count=exact","exact count");const rows=path.includes("game_sessions")?[session("a","2027-01-11","wild")]:[av("2027-01-12","teacher_absent")];return {ok:true,json:async()=>rows,headers:{get:()=>`0-${rows.length-1}/${rows.length}`}};};
+ x=await service.loadParticipantWeeklySummary({participant_id:p,case_id:c},base.history,fetcher,new Date("2027-01-15T23:00:00Z"));
+ assert(x.expected_participation_days===4&&x.mission_mix.mystery===1,"mock backend integration");
+ failed=false;try{await service.loadParticipantWeeklySummary({participant_id:p,case_id:c},base.history,async()=>({ok:true,json:async()=>[],headers:{get:()=>null}}),new Date("2027-01-15T23:00:00Z"));}catch{failed=true}assert(failed,"unavailable evidence never interpreted as zero");
+ // Zero/partial/full email rendering with a fictional survey link; no send.
+ const qualtrics="https://educationutah.co1.qualtrics.com/jfe/form/SV_Fictional?mr_weekly_token=TEST&participant_code=MR-TEST&week_number=1";
+ const render=summary=>email.buildWeeklyRecapEmail({summary,weeklyQualtricsUrl:qualtrics,teacherName:"Fictional Teacher",assetOrigin:"https://www.missionreinforceable.com/game/"});
+ let m=render(calc({availability:[av("2027-01-12","teacher_absent")],sessions:[session("a","2027-01-11"),session("b","2027-01-13","wild"),session("c","2027-01-15")]}));
+ assert(m.text.includes("3 of 4 Expected Days Practiced")&&m.html.includes("3 of 4")&&m.text.includes("1 Mystery")&&m.ctaUrl===qualtrics,"partial email and unchanged survey CTA");
+ m=render(calc({availability:["11","12","13","14","15"].map(d=>av("2027-01-"+d,"teacher_unavailable"))}));
+ assert(m.text.includes("Not expected")&&!m.text.includes("0 of 0")&&m.html.includes("No Expected Practice Days"),"zero expected email");
+}
+runWeekTests({service,checkin,email,assert:(value,message)=>assert.ok(value,message)}).then(()=>console.log('Weekly participation and email fixtures passed')).catch(error=>{console.error(error);process.exitCode=1;});
