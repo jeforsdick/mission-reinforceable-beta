@@ -144,7 +144,7 @@ function clearObserverAccess(){
  const planner=$("spring-planner-observer");planner?._mrPlannerAbort?.abort();
  const reviewer=$("observer-delivery-reliability");if(reviewer){reviewer._drToken=null;reviewer.onclick=null;reviewer.onsubmit=null;}
  for(const id of ["spring-planner-observer","observer-delivery-reliability","schedule-notices","assignment-list","manual-case-select","preflight-targets","fidelity-list","review-fidelity-list"])if($(id))$(id).innerHTML="";
- for(const id of ["observer-name","training-status-label","training-status-help","readiness-status","readiness-help","manual-message","session-title","session-meta","session-role","session-status","session-status-help","session-routine","session-behavior","collector-case","collector-behavior-definition","autosave-status","review-fidelity-percent","review-behavior-percent","review-error","start-error","submitted-title","submitted-help"])if($(id))$(id).textContent="";
+ for(const id of ["observer-name","training-status-label","training-status-help","readiness-status","readiness-help","manual-message","session-title","session-meta","session-role","session-status","session-status-help","session-routine","session-behavior","collector-case","collector-behavior-definition","autosave-status","review-fidelity-percent","review-opportunity-percent","review-opportunity-count","review-behavior-percent","review-error","start-error","submitted-title","submitted-help"])if($(id))$(id).textContent="";
  for(const id of ["manual-reason","observation-note"])if($(id))$(id).value="";
  $("manual-controls").hidden=true;$("research-admin-return").hidden=true;
  show("login-view");
@@ -734,6 +734,9 @@ function updateReviewSummary() {
   const fidelity=calculateFidelity(collection.fidelityScores);
   const behavior=calculateStudentBehavior(collection.intervals);
   $("review-fidelity-percent").textContent=fidelity.percent==null?"—":fidelity.percent.toFixed(1)+"%";
+  const opp=opportunityFidelity();
+  $("review-opportunity-percent").textContent=opp.percent==null?"—":opp.percent.toFixed(1)+"%";
+  $("review-opportunity-count").textContent=opp.total?`${opp.implemented} of ${opp.total} recorded opportunities`:"No recorded opportunities";
   $("review-behavior-percent").textContent=behavior.percent==null?"—":behavior.percent.toFixed(1)+"%";
 }
 async function submitObservation() {
