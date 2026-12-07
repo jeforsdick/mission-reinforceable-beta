@@ -74,4 +74,93 @@ async function loadWeeklySummary(caseId, supabaseFetch, now = new Date()) {
   return { ...summary, eligible_study_days: eligibleStudyDays(period) };
 }
 
-module.exports = { TIMEZONE, QUALTRICS_HOST, validateWeeklyQualtricsUrl, denverDate, currentStudyWeek, eligibleStudyDays, summarizeSessions, loadWeeklySummary };
+
+const RECAP_COUNT_VERSION = 'participant-workdays-v1';
+const EXCUSED_REASONS = new Set(['teacher_unavailable','teacher_absent']);
+const RECAP_MODES = Object.freeze({ daily:'daily', wild:'mystery', wildcard:'mystery', mystery:'mystery', crisis:'crisis' });
+const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T12:00:00Z')) && new Date(value + 'T12:00:00Z').toISOString().slice(0,10) === value;
+const dateOrder = (a,b) => String(a.recorded_at || '').localeCompare(String(b.recorded_at || '')) || String(a.id || '').localeCompare(String(b.id || ''));
+
+function participantWeeklySummary({participantId,caseId,history,availability,sessions,window,throughDate}) {
+  if(!participantId || !caseId || !Array.isArray(history) || !Array.isArray(availability) || !Array.isArray(sessions) ||
+    !validDate(window?.week_start) || !validDate(window?.week_end) || !validDate(throughDate) ||
+    new Date(window.week_start+'T12:00:00Z').getUTCDay()!==1 || window.week_end!==shiftDate(window.week_start,4))
+    throw new Error('Incomplete weekly participation evidence');
+  const phaseByDate=new Map();
+  for(const row of [...history].sort(dateOrder)){
+    if(!validDate(row.effective_date)||!row.phase)throw new Error('Invalid phase history');
+    phaseByDate.set(row.effective_date,row.phase);
+  }
+  const phases=[...phaseByDate].sort((a,b)=>a[0].localeCompare(b[0]));
+  const phaseOn=date=>phases.filter(([d])=>d<=date).at(-1)?.[1]||null;
+  const latest=new Map();
+  for(const row of [...availability].sort(dateOrder)){
+    if(row.participant_id!==participantId || row.case_id!==caseId || !validDate(row.study_date) ||
+       ![null,'teacher_unavailable','teacher_absent','student_absent','schedule_disruption'].includes(row.reason))
+      throw new Error('Invalid availability evidence');
+    latest.set(row.study_date,row.reason);
+  }
+  const interventionDates=[];
+  for(let d=window.week_start;d<=window.week_end&&d<=throughDate;d=shiftDate(d,1))
+    if(isEligibleStudyDay(d)&&phaseOn(d)==='intervention')interventionDates.push(d);
+  const inWeek=new Set(interventionDates),expectedDates=interventionDates.filter(d=>!EXCUSED_REASONS.has(latest.get(d))),expected=new Set(expectedDates);
+  const mix={daily:0,mystery:0,crisis:0},completedDates=new Set(),completedExpectedDates=new Set(),seen=new Set();
+  for(const row of sessions){
+    if(row.participant_id!==participantId||row.case_id!==caseId)throw new Error('Weekly session scope mismatch');
+    if(row.qa_mode!==false||row.status!=='completed')continue;
+    if(!row.id||seen.has(row.id))throw new Error('Invalid or duplicated session record');
+    seen.add(row.id);
+    if(typeof row.ended_at!=='string'||!Number.isFinite(Date.parse(row.ended_at)))throw new Error('Completed session missing completion timestamp');
+    const day=denverDate(new Date(row.ended_at));
+    if(!inWeek.has(day))continue;
+    const mode=RECAP_MODES[row.mode];
+    if(!mode||!Object.hasOwn(mix,mode)||typeof row.mission_id!=='string'||!row.mission_id.trim()||!Number.isSafeInteger(row.game_content_version)||row.game_content_version<1)
+      throw new Error('Completed session needs research review');
+    // Preserve recorded completions across released content versions. Do not relabel historical gameplay by the latest published version.
+    mix[mode]++;completedDates.add(day);
+    if(expected.has(day))completedExpectedDates.add(day);
+  }
+  return {
+    week_start:window.week_start,week_end:window.week_end,timezone:TIMEZONE,count_version:RECAP_COUNT_VERSION,
+    missions_completed:mix.daily+mix.mystery+mix.crisis,
+    days_practiced:completedExpectedDates.size,
+    recorded_days_practiced:completedDates.size,
+    eligible_study_days:expectedDates.length,
+    expected_participation_days:expectedDates.length,
+    excused_days:interventionDates.length-expectedDates.length,
+    intervention_school_days:interventionDates.length,
+    excused_days_with_practice:[...completedDates].filter(d=>!expected.has(d)).length,
+    mission_mix:mix,behavior_plan_xp:null,xp_available:false
+  };
+}
+
+async function readCompleteRows(supabaseFetch,path){
+  const all=[],pageSize=100;
+  // Exact count checks prevent a truncated week from silently becoming zero engagement.
+  let expected=null;
+  for(let offset=0;offset<=10000;offset+=pageSize){
+    const response=await supabaseFetch(path,{headers:{Prefer:'count=exact',Range:`${offset}-${offset+pageSize-1}`,'Range-Unit':'items'}});
+    if(!response.ok)throw new Error('Weekly participation evidence could not be loaded');
+    const rows=await response.json(),range=response.headers.get('content-range')||'',match=/\/(\d+)$/.exec(range),count=match?Number(match[1]):null;
+    if(!Array.isArray(rows)||count===null||!Number.isSafeInteger(count)||count>10000||expected!==null&&count!==expected)
+      throw new Error('Weekly participation source count is unavailable or changed');
+    expected=count;all.push(...rows);
+    if(all.length===expected)return all;
+    if(all.length>expected||rows.length!==pageSize)throw new Error('Weekly participation source was truncated');
+  }
+  throw new Error('Weekly participation source exceeds review limit');
+}
+
+async function loadParticipantWeeklySummary(candidate,history,supabaseFetch,now=new Date()){
+  if(!candidate?.participant_id||!candidate?.case_id)throw new Error('Weekly participant assignment missing');
+  const window=currentStudyWeek(now),throughDate=denverDate(now);
+  const scope='participant_id=eq.'+encodeURIComponent(candidate.participant_id)+'&case_id=eq.'+encodeURIComponent(candidate.case_id);
+  // Read only narrow, server-side metadata. No names, survey answers, BSP content, or credentials enter the email or logs.
+  const a='/rest/v1/participant_study_day_status_events?'+scope+'&study_date=gte.'+window.week_start+'&study_date=lte.'+window.week_end+'&select=id,participant_id,case_id,study_date,reason,recorded_at&order=id.asc';
+  // A generous UTC window covers Denver's offset and daylight-saving time; participantWeeklySummary applies exact local dates.
+  const s='/rest/v1/game_sessions?'+scope+'&qa_mode=eq.false&status=eq.completed&ended_at=gte.'+shiftDate(window.week_start,-1)+'T00:00:00Z&ended_at=lt.'+shiftDate(window.week_end,2)+'T00:00:00Z&select=id,participant_id,case_id,mode,mission_id,game_content_version,status,qa_mode,ended_at&order=id.asc';
+  const [availability,sessions]=await Promise.all([readCompleteRows(supabaseFetch,a),readCompleteRows(supabaseFetch,s)]);
+  return participantWeeklySummary({participantId:candidate.participant_id,caseId:candidate.case_id,history,availability,sessions,window,throughDate});
+}
+
+module.exports = { TIMEZONE, QUALTRICS_HOST, validateWeeklyQualtricsUrl, denverDate, currentStudyWeek, eligibleStudyDays, summarizeSessions, loadWeeklySummary, RECAP_COUNT_VERSION, participantWeeklySummary, loadParticipantWeeklySummary };
