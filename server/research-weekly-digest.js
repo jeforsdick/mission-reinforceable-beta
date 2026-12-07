@@ -2,12 +2,12 @@
 const crypto=require('node:crypto');
 const {supabaseFetch}=require('../api/research-admin-server');
 const {SENDER}=require('./mission-reminder-email');
-const {currentStudyWeek,loadWeeklySummary}=require('./weekly-recap-service');
+const {currentStudyWeek,loadParticipantWeeklySummary}=require('./weekly-recap-service');
 const RECIPIENT='jess.olson@utah.edu';
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function authorized(req){const secret=process.env.CRON_SECRET||'',supplied=String(req.headers?.authorization||'').replace(/^Bearer /,'');const a=Buffer.from(secret),b=Buffer.from(supplied);return Boolean(secret)&&a.length===b.length&&crypto.timingSafeEqual(a,b);}
 async function api(path,opts={}){const r=await supabaseFetch(path,opts);if(!r.ok)throw Error('Research digest data request failed ('+r.status+')');return r.json();}
-async function rowsForCase(caseId,caseCode,now){const v=await loadWeeklySummary(caseId,supabaseFetch,now);return {case_code:caseCode,missions:Number(v.missions_completed)||0,days:Number(v.days_practiced)||0,daily:Number(v.mission_mix?.daily)||0,mystery:Number(v.mission_mix?.mystery)||0,crisis:Number(v.mission_mix?.crisis)||0};}
+async function rowsForCase(candidate,now){const history=await api('/rest/v1/research_case_phase_events?case_id=eq.'+encodeURIComponent(candidate.case_id)+'&select=id,phase,effective_date,recorded_at&order=effective_date.asc,recorded_at.asc,id.asc');const v=await loadParticipantWeeklySummary(candidate,history,supabaseFetch,now);if(!v.intervention_school_days)return null;return {case_code:candidate.participant_code,missions:v.missions_completed,days:v.days_practiced,expected:v.expected_participation_days,daily:v.mission_mix.daily,mystery:v.mission_mix.mystery,crisis:v.mission_mix.crisis};}
 async function digest(now=new Date(),testCase=null){
  const week=currentStudyWeek(now);
  let cases=[];
@@ -22,11 +22,10 @@ async function digest(now=new Date(),testCase=null){
   return {week,rows:[{case_code:testCase,missions:sessions.length,days:dates.size,daily:mix.daily,mystery:mix.mystery,crisis:mix.crisis}],is_test:true,note:'QA sessions across available case history; not study-week eligible activity'};
  }else{
   const candidates=await api('/rest/v1/rpc/eligible_weekly_teacher_recaps',{method:'POST',body:'{}'});
-  const ids=new Map((candidates||[]).filter(c=>c.case_id&&c.participant_id).map(c=>[c.case_id,c.participant_code]));
-  cases=[...ids].map(([id,code])=>({id,case_code:code}));
+  cases=[...new Map((candidates||[]).filter(c=>c.case_id&&c.participant_id).map(c=>[c.case_id,c])).values()];
  }
  const rows=[];
- for(const c of cases){try{rows.push(await rowsForCase(c.id,c.case_code,now));}catch(e){rows.push({case_code:c.case_code,error:'Summary unavailable'});}}
+ for(const c of cases){try{const row=await rowsForCase(c,now);if(row)rows.push(row);}catch(e){rows.push({case_code:c.participant_code,error:'Summary unavailable'});}}
  return {week,rows,is_test:Boolean(testCase)};
 }
 function compose(data){
