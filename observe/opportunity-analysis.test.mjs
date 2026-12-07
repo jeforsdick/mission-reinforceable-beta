@@ -1,7 +1,7 @@
-import { summarizeOpportunities, compareOpportunities } from "./opportunity-analysis.mjs";
+import { summarizeOpportunities, compareOpportunities, recordedFidelitySummary } from "./opportunity-analysis.mjs";
 function runTests() {
   const event=(id,target,time,correct=true)=>({event_id:id,target_id:target,elapsed_seconds:time,implementation:correct?"implemented":"not_implemented"});
-  const close=(actual,expected,label)=>{if(typeof expected==="number"?Math.abs(actual-expected)>1e-8:actual!==expected)throw new Error(label+": "+actual+" != "+expected);};
+  const close=(actual,expected,label)=>{if(typeof expected==="number"?typeof actual!=="number"||!Number.isFinite(actual)||Math.abs(actual-expected)>1e-8:actual!==expected)throw new Error(label+": "+actual+" != "+expected);};
   const test=(name,fn)=>{fn();return name;};
   const checks=[];
   const options={toleranceSeconds:5,commonStartConfirmed:true,observabilityReviewed:true};
@@ -38,6 +38,20 @@ function runTests() {
   checks.push(test("requires calibration prerequisites and rejects duplicate event IDs",()=>{
     let failed=false;try{compareOpportunities([],[],{toleranceSeconds:5})}catch{failed=true;}close(failed,true,"prerequisites");
     failed=false;try{summarizeOpportunities([event("1","x",10),event("1","x",11)])}catch{failed=true;}close(failed,true,"duplicate");
+  }));
+  checks.push(test("submitted records with consistent event rollups are derived",()=>{
+    const x=recordedFidelitySummary({status:"submitted",elapsed_seconds:1800,fidelity_target_snapshot:[{id:"a"},{id:"b"}],fidelity_scores:{a:"not_implemented",b:"no_opportunity"},fidelity_opportunities:[event("1","a",10),event("2","a",20,false)]});
+    close(x.status,"derived","status");close(x.summary.percent,50,"pooled");close(x.summary.itemLevel.percent,0,"item");close(x.summary.byTarget[1].percent,null,"no events");
+  }));
+  checks.push(test("draft and absent event records do not produce zero scores",()=>{
+    close(recordedFidelitySummary({status:"draft"}).status,"not_submitted","draft");
+    close(recordedFidelitySummary({status:"submitted",fidelity_opportunities:[]}).status,"no_events","empty");
+  }));
+  checks.push(test("invalid and inconsistent event records cannot silently become outcomes",()=>{
+    const r={status:"submitted",elapsed_seconds:1800,fidelity_target_snapshot:[{id:"a"}],fidelity_scores:{a:"implemented"},fidelity_opportunities:[event("1","a",10,false)]};
+    close(recordedFidelitySummary(r).status,"rollup_mismatch","inconsistent");
+    close(recordedFidelitySummary({...r,fidelity_opportunities:[event("1","unknown",10)]}).status,"invalid","unknown target");
+    close(recordedFidelitySummary({...r,elapsed_seconds:1700}).status,"invalid","short duration");
   }));
   return checks;
 }
