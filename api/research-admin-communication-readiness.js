@@ -7,7 +7,7 @@ const sendOrientation = require('../server/research-admin-send-orientation');
 const { KINDS, deliver: deliverQaEmail } = require('../server/qa-teacher-email-service');
 const weeklyCheckin = require('../server/weekly-checkin-service');
 const { measureConfiguration } = require('../server/qualtrics-measures');
-const { denverDate, loadWeeklySummary } = require('../server/weekly-recap-service');
+const { denverDate, loadWeeklySummary, loadParticipantWeeklySummary } = require('../server/weekly-recap-service');
 const { buildWeeklyRecapEmail } = require('../server/weekly-recap-email');
 
 async function researchAdminEmail(actor) {
@@ -36,7 +36,8 @@ async function weeklyParticipant(caseId) {
 async function weeklyContext(participant) {
   const phasesResponse = await supabaseFetch(`/rest/v1/research_case_phase_events?case_id=eq.${encodeURIComponent(participant.case_id)}&select=id,phase,effective_date,recorded_at&order=effective_date.asc,recorded_at.asc,id.asc`);
   if (!phasesResponse.ok) throw Object.assign(new Error('Intervention week could not be loaded'), { status: 502 });
-  const current = weeklyCheckin.interventionWeekContext(await phasesResponse.json(), denverDate());
+  const history=await phasesResponse.json();
+  const current = weeklyCheckin.interventionWeekContext(history, denverDate());
   let administration = null;
   if (current) {
     const checkinResponse = await supabaseFetch(
@@ -53,7 +54,7 @@ async function weeklyContext(participant) {
       };
     }
   }
-  return { current, administration };
+  return { current, administration, history };
 }
 
 async function issueSecureWeeklyUrl(participant, context) {
@@ -152,8 +153,8 @@ module.exports = async function handler(request, response) {
       }
       const participant = await weeklyParticipant(caseId);
       let summary = null, summaryReason = null;
-      try { summary = await loadWeeklySummary(caseId, supabaseFetch); } catch (error) { summaryReason = error.message; }
       const context = await weeklyContext(participant);
+      try { summary = participant.is_test?await loadWeeklySummary(caseId,supabaseFetch):await loadParticipantWeeklySummary({participant_id:participant.id,case_id:participant.case_id},context.history,supabaseFetch); } catch (error) { summaryReason = error.message; }
       const surveyConfigured = weeklyCheckin.qualtricsConfiguration().configured;
       weeklyEmail = {
         qualtrics_configured: surveyConfigured,
