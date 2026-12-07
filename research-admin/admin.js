@@ -6,7 +6,7 @@ import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percen
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs?v=20261205-fourweeks1';
 import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-fourweeks1';
 import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-fourweeks1';
-import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261207-opportunity-v2';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261207-delivery-v3';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
