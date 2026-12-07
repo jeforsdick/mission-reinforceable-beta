@@ -1,6 +1,6 @@
 // Browser-only, explicitly requested capture and download. No network upload of the package.
-import {captureResearchData} from './analysis-export-sources.mjs?v=20261207-opportunity-v2';
-import {buildAnalysisPackage,packageZip,DATASETS} from './analysis-export-model.mjs?v=20261207-opportunity-v2';
+import {captureResearchData} from './analysis-export-sources.mjs?v=20261207-delivery-v3';
+import {buildAnalysisPackage,packageZip,DATASETS} from './analysis-export-model.mjs?v=20261207-delivery-v3';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const count=n=>Number.isInteger(n)?String(n):'—';
 const link=(label,destination)=>'<a href="#'+e(destination)+'" class="rw-link" data-rw-nav="'+e(destination)+'">'+e(label)+' ›</a>';
