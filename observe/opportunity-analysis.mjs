@@ -79,4 +79,21 @@ function compareOpportunities(primary, secondary, {toleranceSeconds, targetIds =
   const total=agreements+disagreements;
   return {agreements,disagreements,scoreDisagreements,unmatchedPrimary:unmatchedPrimary.length,unmatchedSecondary:unmatchedSecondary.length,matched:matched.length,total,percent:total?100*agreements/total:null,toleranceSeconds,pairedIds:matched.map(({primary,secondary})=>({primary:primary.event_id,secondary:secondary.event_id,agreement:primary.implementation===secondary.implementation})),unmatchedPrimaryIds:unmatchedPrimary.map(e=>e.event_id),unmatchedSecondaryIds:unmatchedSecondary.map(e=>e.event_id)};
 }
-export { summarizeOpportunities, compareOpportunities };
+function recordedFidelitySummary(record) {
+  // This is an analysis of submitted recorded events, not a certification of observability or completeness.
+  if (!record || record.status !== "submitted") return { status:"not_submitted" };
+  if (!Array.isArray(record.fidelity_opportunities) || record.fidelity_opportunities.length===0) return { status:"no_events" };
+  if (record.elapsed_seconds !== 1800 || !Array.isArray(record.fidelity_target_snapshot) || !record.fidelity_target_snapshot.length) return {status:"invalid"};
+  const targets=record.fidelity_target_snapshot.map(t=>t?.id);
+  if (targets.some(id=>typeof id!=="string"||!id)||new Set(targets).size!==targets.length) return {status:"invalid"};
+  const original=record.fidelity_scores;
+  if (!original||typeof original!=="object"||Array.isArray(original)||Object.keys(original).length!==targets.length||targets.some(id=>!["implemented","not_implemented","no_opportunity"].includes(original[id]))) return {status:"invalid"};
+  try {
+    const summary=summarizeOpportunities(record.fidelity_opportunities,{targetIds:targets,elapsedSeconds:record.elapsed_seconds});
+    const rollupMatches=summary.byTarget.every(t=>(t.itemScore==="no_opportunity_recorded"?"no_opportunity":t.itemScore)===original[t.targetId]);
+    return {status:rollupMatches?"derived":"rollup_mismatch",summary};
+  } catch {
+    return {status:"invalid"};
+  }
+}
+export { summarizeOpportunities, compareOpportunities, recordedFidelitySummary };
