@@ -1,3 +1,5 @@
+import {recordedFidelitySummary} from '../observe/opportunity-analysis.mjs';
+
 function oEsc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 function oPct(v){return v===null||v===undefined?"—":`${Number(v).toFixed(2).replace(/\.?0+$/,"")}%`;}
@@ -27,7 +29,9 @@ function oFidelity(r){
     return `<div class="od-fidelity-item"><div class="od-fidelity-main"><div><small>${oEsc(oWords(target.domain||"Fidelity"))} · ${oEsc(target.target_key||"")}</small><p>${oEsc(target.description||"Description not recorded")}</p></div><span class="od-status ${cls}">${oEsc(label)}</span></div>${log}</div>`;
   }).join("");
   const scored=Object.values(scores).filter(v=>v==="implemented"||v==="not_implemented").length;
-  return `<section class="od-card"><header class="od-card-header"><div><h4>${oEsc(r.observer_name||r.observer_code||"Observer")} · Teacher fidelity</h4><p>${oEsc(oWords(r.observer_role))} · ${targets.length} plan components · ${scored} scored</p></div><strong>${oPct(r.teacher_fidelity_percent)}</strong></header>${cards||'<p>No item-level fidelity checklist was stored.</p>'}</section>`;
+  const review=recordedFidelitySummary(r),v=review.status==="derived"?review.summary:null;
+  const extra=v?`<p class="od-hint">Recorded opportunity fidelity (review): <strong>${oPct(v.percent)}</strong> · ${v.correct}/${v.total} correct · ${v.correctPerMinute.toFixed(2)} correct/min · ${v.incorrectPerMinute.toFixed(2)} errors/min. Official item-level score unchanged.</p>`:`<p class="od-hint">Opportunity summary unavailable (${oEsc(oWords(review.status))}); reconcile raw records before analysis.</p>`;
+  return `<section class="od-card"><header class="od-card-header"><div><h4>${oEsc(r.observer_name||r.observer_code||"Observer")} · Teacher fidelity</h4><p>${oEsc(oWords(r.observer_role))} · ${targets.length} plan components · ${scored} scored</p></div><strong>${oPct(r.teacher_fidelity_percent)}</strong></header>${extra}${cards||'<p>No item-level fidelity checklist was stored.</p>'}</section>`;
 }
 
 function oTimeline(r){
