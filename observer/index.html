@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/assets/site/site.css">
   <link rel="stylesheet" href="/observer/observer.css?v=20261205-day1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261205-day1"></script>
+  <script type="module" src="/observer/observer.js?v=20261207-opportunity-review-v2"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -193,11 +193,12 @@
         <section id="review-view" class="observer-card" hidden>
           <p class="eyebrow">Review</p>
           <h2>Resolve anything still blank</h2>
-          <p>Review recorded opportunities. Items without opportunities are marked <strong>No Opportunity</strong>.</p>
+          <p>Review each recorded opportunity and correct any accidental scores before submitting, just as in training. <strong>No Opportunity</strong> means the event needed to score that target did not occur. Rate the desired outcome only when the strategy was implemented as written.</p>
           <div id="review-fidelity-list" class="review-fidelity-list"></div>
           <label>Observation note (optional)<textarea id="observation-note" maxlength="1000" rows="3"></textarea></label>
           <div class="review-summary">
-            <div><span>Teacher fidelity</span><strong id="review-fidelity-percent">—</strong></div>
+            <div><span>Teacher fidelity · checklist score</span><strong id="review-fidelity-percent">—</strong></div>
+            <div><span>Opportunity fidelity · recorded opportunities</span><strong id="review-opportunity-percent">—</strong><small id="review-opportunity-count"></small></div>
             <div><span>Student target behavior</span><strong id="review-behavior-percent">—</strong></div>
           </div>
           <p id="review-error" class="message" role="alert"></p>
