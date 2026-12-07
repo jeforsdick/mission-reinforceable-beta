@@ -22,7 +22,8 @@
     }
   }
   fallback.addEventListener('click', () => { if (!complete) record(); });
-  // GET/prefetch safe: serving the page never mutates study-day status.
-  // The normal one-tap flow records only through this browser-side POST.
-  record();
+  // Only an explicit confirmation click sends a POST. A preview or automated link scanner cannot mark a day excused just by loading this page.
+  if(!/^[A-Za-z0-9_-]{40,100}$/.test(token)){
+    heading.textContent='This link is invalid.';message.textContent='';fallback.hidden=true;fallback.disabled=true;
+  }
 })();
