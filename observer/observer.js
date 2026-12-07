@@ -1,6 +1,7 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
 import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-day1";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
+import { editReviewOpportunity } from "/observe/review-resolution.mjs";
 
 const SUPABASE_URL = "https://vyiwwwmcoahwkgiictmc.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Mp2ASOgrx0Yx8Bp-Fz3AAg_V5Gl0I4W";
@@ -51,6 +52,7 @@ let timer = null;
 let audioContext = null;
 let cueAudio = null;
 let saveTimer = null;
+let draftSaveTail = Promise.resolve(true);
 
 function show(viewId) {
   views.forEach((el) => { el.hidden = el.id !== viewId; });
@@ -434,6 +436,8 @@ function startCollectionState(record,fidelityOutcomes={},fidelityOpportunities=[
     fidelityOutcomes:{...(fidelityOutcomes||{})},
     fidelityOpportunities:[...(fidelityOpportunities||record?.fidelity_opportunities||[])],
     pendingOpportunityTarget:null,
+    reviewComplete:false,
+    submitting:false,
     intervals,
     continuing:false,
     notObserved:false,
@@ -646,40 +650,52 @@ function compactDraftIntervals() {
   return last<0?[]:collection.intervals.slice(0,last+1);
 }
 function queueSave() {
+  if(!collection || collection.submitting) return;
   $("autosave-status").textContent="Saving…";
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer=setTimeout(saveDraft,450);
 }
-async function saveDraft() {
-  if(isPractice()) { $("autosave-status").textContent="Practice only · not saved to research data"; return true; }
-  if (!collection || !currentPacket || currentPacket.record?.status==="submitted") return true;
+function saveDraft() {
+  if(isPractice()) { $("autosave-status").textContent="Practice only · not saved to research data"; return Promise.resolve(true); }
+  if (!collection || !currentPacket || currentPacket.record?.status==="submitted") return Promise.resolve(true);
   const generation=accessGeneration,packet=currentPacket,record=collection;
-  syncFidelityRollups(false);
-  const [result,outcomeResult,opportunityResult]=await Promise.all([
-    client.rpc("research_observer_save_observation_draft",{
-      target_slot_id:currentPacket.slot.id,
-      target_fidelity_scores:collection.fidelityScores,
-      target_interval_scores:compactDraftIntervals(),
-      target_elapsed_seconds:elapsedSeconds()
-    }),
-    client.rpc("research_observer_save_fidelity_outcomes",{
-      target_slot_id:currentPacket.slot.id,
-      target_fidelity_outcomes:collection.fidelityOutcomes
-    }),
-    client.rpc("research_observer_save_fidelity_opportunities",{
-      target_slot_id:currentPacket.slot.id,
-      target_fidelity_opportunities:collection.fidelityOpportunities
-    })
-  ]);
-  if(generation!==accessGeneration||currentPacket!==packet||collection!==record)return false;
-  const hasError=Boolean(result.error||outcomeResult.error||opportunityResult.error);
-  if (!hasError) collection.savedElapsed=Math.max(collection.savedElapsed,elapsedSeconds());
-  const awayNote=!hasError && collection.awayMarked>0
-    ? ` · ${collection.awayMarked} interval${collection.awayMarked===1?"":"s"} marked Not observed while away`
-    : "";
-  $("autosave-status").textContent=hasError?"Autosave problem — keep this screen open":`Saved${awayNote}`;
-  if (!hasError) collection.awayMarked=0;
-  return !hasError;
+  const run=async()=>{
+    if(generation!==accessGeneration||currentPacket!==packet||collection!==record||packet.record?.status==="submitted")return false;
+    // Final review must keep no-opportunity scores. Drafts during collection may remain unresolved.
+    syncFidelityRollups(record.reviewComplete===true);
+    const scores={...record.fidelityScores},outcomes={...record.fidelityOutcomes};
+    const opportunities=record.fidelityOpportunities.map(event=>({...event}));
+    const intervals=compactDraftIntervals(),elapsed=elapsedSeconds();
+    try{
+      const [result,outcomeResult,opportunityResult]=await Promise.all([
+        client.rpc("research_observer_save_observation_draft",{
+          target_slot_id:packet.slot.id,target_fidelity_scores:scores,
+          target_interval_scores:intervals,target_elapsed_seconds:elapsed
+        }),
+        client.rpc("research_observer_save_fidelity_outcomes",{
+          target_slot_id:packet.slot.id,target_fidelity_outcomes:outcomes
+        }),
+        client.rpc("research_observer_save_fidelity_opportunities",{
+          target_slot_id:packet.slot.id,target_fidelity_opportunities:opportunities
+        })
+      ]);
+      if(generation!==accessGeneration||currentPacket!==packet||collection!==record)return false;
+      const hasError=Boolean(result.error||outcomeResult.error||opportunityResult.error);
+      if(!hasError)record.savedElapsed=Math.max(record.savedElapsed,elapsed);
+      const awayNote=!hasError&&record.awayMarked>0
+        ? ` · ${record.awayMarked} interval${record.awayMarked===1?"":"s"} marked Not observed while away` : "";
+      $("autosave-status").textContent=hasError?"Autosave problem — keep this screen open":`Saved${awayNote}`;
+      if(!hasError)record.awayMarked=0;
+      return !hasError;
+    }catch{
+      if(generation===accessGeneration&&currentPacket===packet&&collection===record)$("autosave-status").textContent="Autosave problem — keep this screen open";
+      return false;
+    }
+  };
+  // Serialize batches so an earlier autosave cannot overwrite a later reviewed record.
+  const pending=draftSaveTail.then(run,run);
+  draftSaveTail=pending.catch(()=>false);
+  return pending;
 }
 function finalizeCompletedIntervals() {
   for (let i=0;i<(isPractice()?PRACTICE_INTERVALS:REAL_SESSION.intervalCount);i++) {
@@ -687,12 +703,14 @@ function finalizeCompletedIntervals() {
   }
 }
 function finishCollection() {
-  if (!collection || elapsedSeconds()<(isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds)) return;
+  if (!collection || collection.reviewComplete || elapsedSeconds()<(isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds)) return;
+  collection.reviewComplete=true;
   stopTimer();
   collection.savedElapsed=isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds;
-  collection.endedAt=new Date(collection.startedAtMs+(REAL_SESSION.durationSeconds*1000)).toISOString();
+  collection.endedAt=new Date(collection.startedAtMs+((isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds)*1000)).toISOString();
   finalizeCompletedIntervals();
   syncFidelityRollups(true);
+  if(saveTimer)clearTimeout(saveTimer);
   saveDraft();
   $("collection-view").hidden=true;
   $("review-view").hidden=false;
@@ -711,22 +729,30 @@ function renderReview(noteOverride) {
       const buttons=[["yes","Yes"],["no","No"],["unclear","Not clear"]].map(([value,label])=>
         '<button type="button" class="review-outcome-button '+(outcome===value?'selected':'')+'" data-review-outcome="'+escapeHtml(event.event_id)+'" data-review-value="'+value+'" aria-pressed="'+String(outcome===value)+'">'+label+'</button>'
       ).join("");
+      const scoreButtons=[["implemented","Implemented as Written"],["not_implemented","Not Implemented as Written"]].map(([value,label])=>
+        '<button type="button" class="review-outcome-button '+(event.implementation===value?'selected':'')+'" data-review-implementation="'+escapeHtml(event.event_id)+'" data-review-value="'+value+'" aria-pressed="'+String(event.implementation===value)+'">'+label+'</button>'
+      ).join("");
       return '<div class="review-opportunity-row"><span class="review-time">+'+formatClock(event.elapsed_seconds)+'</span>'+
-        '<strong class="review-implementation">'+(event.implementation==="implemented"?"Implemented as Written":"Not Implemented as Written")+'</strong>'+
-        (event.implementation==="implemented"?'<div class="review-outcome-field"><span class="review-outcome-label">Desired outcome'+(!outcome?' · Please rate':'')+'</span><div class="review-outcome-buttons">'+buttons+'</div></div>':'<div class="review-outcome-label">Desired outcome: Not applicable</div>')+'</div>';
+        '<div class="review-outcome-field"><span class="review-outcome-label">Teacher implementation</span><div class="review-outcome-buttons">'+scoreButtons+'</div></div>'+
+        (event.implementation==="implemented"?'<div class="review-outcome-field"><span class="review-outcome-label">Desired outcome'+(!outcome?' · Please rate':'')+'</span><div class="review-outcome-buttons">'+buttons+'</div></div>':'<div class="review-outcome-label">Desired outcome: Not applicable</div>')+
+        '<button type="button" class="review-outcome-button" data-review-remove="'+escapeHtml(event.event_id)+'">Remove accidental opportunity</button></div>';
     }).join("");
     return '<article class="review-item opportunity-review-item"><div class="review-target-heading"><strong>'+escapeHtml(target.description)+'</strong><small>'+(events.length?implemented+"/"+events.length+" opportunities implemented as written":"No opportunity recorded")+'</small></div>'+
       '<div class="review-opportunity-list">'+(rows||'<span class="review-none">No Opportunity</span>')+'</div></article>';
   }).join("");
-  $("review-fidelity-list").querySelectorAll("[data-review-outcome]").forEach(button=>button.addEventListener("click",()=>{
+  function applyEdit(eventId,action,value){
+    if(!collection||collection.submitting)return;
     const note=$("observation-note").value;
-    const event=(collection.fidelityOpportunities||[]).find(e=>e.event_id===button.dataset.reviewOutcome);
-    if(!event||event.implementation!=="implemented")return;
-    event.desired_outcome=button.dataset.reviewValue;
+    if(!editReviewOpportunity(collection,eventId,action,value))return;
     syncFidelityRollups(true);
     renderReview(note);
     $("review-error").textContent="";
-  }));
+    queueSave();
+  }
+  const reviewList=$("review-fidelity-list");
+  reviewList.querySelectorAll("[data-review-outcome]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewOutcome,"outcome",button.dataset.reviewValue)));
+  reviewList.querySelectorAll("[data-review-implementation]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewImplementation,"implementation",button.dataset.reviewValue)));
+  reviewList.querySelectorAll("[data-review-remove]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewRemove,"remove")));
   $("observation-note").value=noteValue;
   updateReviewSummary();
 }
@@ -741,7 +767,7 @@ function updateReviewSummary() {
 }
 async function submitObservation() {
   const generation=accessGeneration,packet=currentPacket;
-  if(!packet||!collection)return;
+  if(!packet||!collection||collection.submitting)return;
   $("review-error").textContent="";
   syncFidelityRollups(true);
   const opportunitySummary=opportunityFidelity();
@@ -765,8 +791,14 @@ async function submitObservation() {
   if (fidelity.scoreable===0) { $("review-error").textContent="At least one fidelity item must have an observable opportunity."; return; }
   if (behavior.observed===0) { $("review-error").textContent="At least one student-behavior interval must be observable."; return; }
 
+  const submittingRecord=collection;
+  submittingRecord.submitting=true;
+  $("submit-observation").disabled=true;
+  $("submit-observation").textContent="Submitting…";
+  $("observation-note").disabled=true;
+  $("review-fidelity-list").querySelectorAll("button").forEach(button=>button.disabled=true);
+  try {
   if (isPractice()) {
-    $("submit-observation").disabled=true;
     const result=await client.rpc("observer_submit_sam_calibration",{
       p_intervals:collection.intervals.slice(0,PRACTICE_INTERVALS),
       p_opportunities:collection.fidelityOpportunities,
@@ -784,7 +816,7 @@ async function submitObservation() {
   }
   if (saveTimer) clearTimeout(saveTimer);
   const saved=await saveDraft();
-  if(generation!==accessGeneration||currentPacket!==packet)return;
+  if(generation!==accessGeneration||currentPacket!==packet||collection!==submittingRecord)return;
   if (!saved) {
     $("review-error").textContent="The latest scores could not be saved. Please try again before submitting.";
     return;
@@ -811,6 +843,17 @@ async function submitObservation() {
   $("submitted-help").textContent=result.data.waiting_for_partner
     ?"Record locked. Await independent paired submission and IOA."
     :"Observation finalized.";
+  }catch{
+    if(generation===accessGeneration&&currentPacket===packet&&collection===submittingRecord)$("review-error").textContent="Submission interrupted. Your scores remain available. Please try again.";
+  }finally{
+    submittingRecord.submitting=false;
+    if(generation===accessGeneration&&currentPacket===packet&&collection===submittingRecord){
+      $("submit-observation").disabled=false;
+      $("submit-observation").textContent="Submit Observation";
+      $("observation-note").disabled=false;
+      $("review-fidelity-list").querySelectorAll("button").forEach(button=>button.disabled=false);
+    }
+  }
 }
 async function openTraining(event){
   event?.preventDefault();
@@ -907,6 +950,7 @@ $("continuing-toggle").addEventListener("click",()=>setMode("continuing"));
 $("not-observed-toggle").addEventListener("click",()=>setMode("notObserved"));
 $("finish-collection").addEventListener("click",finishCollection);
 $("resume-collection").addEventListener("click",()=>{
+  if(!collection||collection.reviewComplete||collection.submitting)return;
   $("review-view").hidden=true;
   $("collection-view").hidden=false;
   tick();
