@@ -56,9 +56,13 @@ async function issueStatusUrls({ participantId, caseId, studyDate, origin }, dep
   const { base, key } = configuration();
   const fetchImpl = dependencies.fetch || global.fetch;
   const expiration = expiresForStudyDate(studyDate).toISOString();
-  const issued = REASONS.map(reason => ({ reason, raw: rawToken() }));
+  const stable=dependencies.stableDailySecret;
+  if(stable!==undefined&&(typeof stable!=='string'||!stable))throw new Error('Daily status signing unavailable');
+  const issued = REASONS.map(reason => ({ reason, raw: stable===undefined?rawToken():crypto.createHmac('sha256',stable).update(['mr-daily-status-v1',participantId,caseId,studyDate,reason].join('/')).digest('base64url') }));
   const rows = issued.map(item => ({ token_hash: tokenHash(item.raw), participant_id: participantId, case_id: caseId, study_date: studyDate, reason: item.reason, expires_at: expiration }));
-  const result = await fetchImpl(`${base}/participant_study_day_status_tokens`, { method: 'POST', headers: { ...serviceHeaders(key), Prefer: 'return=minimal' }, body: JSON.stringify(rows) });
+  // The same logical daily prompt must reuse the same link on retries. The token hash is unique.
+  const suffix=stable===undefined?'':'?on_conflict=token_hash';
+  const result = await fetchImpl(`${base}/participant_study_day_status_tokens${suffix}`, { method: 'POST', headers: { ...serviceHeaders(key), Prefer: stable===undefined?'return=minimal':'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) });
   if (!result.ok) throw new Error('Status links could not be issued');
   return Object.fromEntries(issued.map(item => [`${item.reason}_url`, `${site}/study-day-status/?token=${encodeURIComponent(item.raw)}`]));
 }

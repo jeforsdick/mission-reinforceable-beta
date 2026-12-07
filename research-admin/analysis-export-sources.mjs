@@ -1,7 +1,7 @@
 // Read-only, allowlisted capture through the existing Research Admin authorization and RLS.
 // Never persist the source payload or send it to another service. No .select('*'), writes, or token tables.
 import {isResearchCase,validStudyCode} from './research-workspace-model.mjs';
-export const EXPORT_VERSION='mr-coded-analysis-2026-12-07-v2';
+export const EXPORT_VERSION='mr-coded-analysis-2026-12-07-v3';
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const S=(key,table,fields,foreign='case_id',order='id',nonQa=false)=>({key,table,fields,foreign,order,nonQa});
 export const TABLES=[
@@ -16,6 +16,7 @@ export const TABLES=[
  S('probe_events','research_baseline_probe_events','id,case_id,event_type,effective_date,recorded_at'),
  S('start_reviews','research_intervention_start_reviews','id,case_id,phase_event_id,baseline_observation_count,planned_baseline_minimum,stagger_position,baseline_pattern_reviewed,recent_series_reviewed,initial_series_count,intermittent_probe_count,preintervention_series_count,orientation_completed,recorded_at'),
  S('launch_events','research_intervention_launch_events','id,case_id,participant_id,action,recorded_at,protected_content_version'),
+ S('reminder_events','teacher_reminder_events','id,case_id,participant_id,reminder_type,study_date,status,provider_message_id,attempt_count,last_attempt_at,created_at,updated_at'),
  S('availability','participant_study_day_status_events','id,case_id,participant_id,study_date,reason,source,recorded_at,supersedes_event_id'),
  S('sessions','game_sessions','id,case_id,participant_id,mode,mission_id,game_content_version,started_at,ended_at,status,duration_seconds,active_duration_seconds,score,max_score,accuracy,total_questions,plan_aligned_count,refine_count,missed_count,hints_used,total_hints_opened,questions_with_hints,hint_use_rate,created_at,qa_mode','case_id','id',true),
  S('responses','game_responses','id,session_id,case_id,participant_id,fidelity_target_id,fidelity_domain,mission_id,step_id,step_index,choice_id,selected_score,alignment,hint_opened,hint_open_count,time_to_hint_ms,time_hint_to_answer_ms,response_time_ms,game_content_version,created_at,qa_mode','case_id','id',true),
@@ -101,7 +102,7 @@ export async function captureResearchData(client,{active=()=>true,onProgress=()=
  // Verify participant/case binding on telemetry rather than trusting a free-standing case_id.
  await get('binding_check','case-to-participant and scoped foreign-key validation',async()=>{
   if(!data.delivery||!Array.isArray(data.observations)||!Array.isArray(data.slots))throw Error('Missing required data');
-  for(const k of ['availability','sessions','responses','resources','weekly','launch_events']){
+  for(const k of ['availability','sessions','responses','resources','weekly','launch_events','reminder_events']){
    if(!Array.isArray(data[k])||data[k].some(r=>data.delivery[r.case_id]?.participant_id!==r.participant_id))throw Error('Participant binding mismatch');
   }
   return true;

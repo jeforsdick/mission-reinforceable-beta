@@ -39,7 +39,8 @@ const responses=[response(80,'tses_pre',Array(12).fill(5),'2027-01-04',{is_curre
 const data=Object.fromEntries(TABLES.map(x=>[x.key,[]]));
 Object.assign(data,{
  operations:ops,observations:[obsRow],revisions,slots:[{id:slot,case_id:c.id,observation_id:obs,observation_date:'2027-01-05',status:'completed',attendance_status:'student_present',primary_observer_id:observerA,secondary_observer_id:observerB,secondary_role:'formal_ioa'}],raw:[primary,secondary],comparisons:[cmp],targets:targets.map(t=>({...t,case_id:c.id,active:true})),setup_history:[{id:id(53),case_id:c.id,target_routine:secret,target_behavior_definition:secret,recorded_at:'2027-01-04T18:00:00Z'}],stagger_history:[{id:id(54),case_id:c.id,stagger_position:1,planned_baseline_observations:6,recorded_at:'2027-01-04T18:00:00Z'}],
- availability:[{id:id(55),case_id:c.id,participant_id:participant,study_date:'2027-01-15',reason:'teacher_unavailable',source:'daily_email',recorded_at:'2027-01-15T15:00:00Z'}],
+ reminder_events:[{id:id(552),case_id:c.id,participant_id:participant,reminder_type:'daily_prompt',study_date:'2027-01-14',status:'sent',provider_message_id:secret,attempt_count:1,last_attempt_at:'2027-01-14T14:00:00Z',created_at:'2027-01-14T14:00:00Z',updated_at:'2027-01-14T14:01:00Z'},{id:id(553),case_id:c.id,participant_id:participant,reminder_type:'weekly_recap',study_date:'2027-01-15',status:'failed',provider_message_id:null,attempt_count:1,last_attempt_at:'2027-01-15T23:00:00Z',created_at:'2027-01-15T23:00:00Z',updated_at:'2027-01-15T23:01:00Z'}],
+ availability:[{id:id(55),case_id:c.id,participant_id:participant,study_date:'2027-01-15',reason:'teacher_unavailable',source:'daily_email',recorded_at:'2027-01-15T15:00:00Z'},{id:id(550),case_id:c.id,participant_id:participant,study_date:'2027-01-20',reason:'teacher_absent',source:'research_admin',recorded_at:'2027-01-20T16:00:00Z'},{id:id(551),case_id:c.id,participant_id:participant,study_date:'2027-01-21',reason:'student_absent',source:'research_admin',recorded_at:'2027-01-21T16:00:00Z'}],
  sessions:[sessionA,sessionB,sessionC,session(63,'2027-01-19',{qa_mode:true}),session(64,'2027-01-19',{case_id:qa.id,qa_mode:false})],responses:[decision,{...decision,id:id(66),session_id:id(99)},{...decision,id:id(67),qa_mode:true}],resources:[{id:id(68),case_id:c.id,participant_id:participant,event_name:'resource_section_opened',section_key:'bip',game_content_version:1,occurred_at:sessionA.started_at,qa_mode:false}],
  weekly:[{id:id(69),case_id:c.id,participant_id:participant,week_start:'2027-01-11',week_end:'2027-01-15',created_at:'2027-01-15T20:00:00Z',link_issued_at:'2027-01-15T20:00:00Z',completed_at:'2027-01-15T21:00:00Z',qa_mode:false}],
  delivery:{[c.id]:{participant_id:participant,history:[delivery]},[old.id]:{participant_id:oldParticipant,history:[]}},
@@ -92,7 +93,17 @@ assert.equal(objects('mission_decisions').length,2);
 assert.equal(objects('mission_decisions').filter(x=>!x.session_link_verified).length,1);
 assert.equal(objects('mission_decisions').find(x=>!x.session_link_verified).session_key,null);
 assert.equal(objects('intervention_exposure_days').length,20);
-assert.equal(objects('intervention_exposure_days').filter(r=>r.mission_expected).length,19);
+assert.equal(objects('intervention_exposure_days').filter(r=>r.mission_expected).length,18);
+assert.equal(objects('intervention_exposure_days').find(r=>r.study_date==='2027-01-20').mission_expected,false);
+assert.equal(objects('intervention_exposure_days').find(r=>r.study_date==='2027-01-21').mission_expected,true);
+assert.equal(objects('intervention_exposure_days').find(r=>r.study_date==='2027-01-14').prompt_delivery_status,'yes');
+assert.equal(objects('intervention_exposure_days').find(r=>r.study_date==='2027-01-14').documented_functional_mission_access,null);
+assert.equal(objects('intervention_exposure_days').find(r=>r.study_date==='2027-01-19').documented_delivery_disruption,null);
+assert.equal(objects('expected_weekly_reports').filter(r=>r.friday_recap_expected).length,4);
+assert.equal(objects('email_delivery_events').length,2);
+assert.equal(objects('email_delivery_events').find(r=>r.status==='sent').provider_message_id_present,true);
+assert.equal(objects('email_delivery_events').find(r=>r.status==='failed').provider_message_id_present,false);
+assert.ok(!pkg.entries.find(e=>e.name==='email_delivery_events.csv').content.includes(secret));
 assert.equal(objects('intervention_exposure_days').filter(r=>r.expected_mission_completed).length,2);
 assert.equal(objects('expected_weekly_reports').length,5);
 assert.equal(objects('expected_weekly_reports').filter(r=>r.report_due).length,5);

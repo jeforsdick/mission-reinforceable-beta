@@ -6,7 +6,7 @@ import { COMPONENTS, STUDY_START, STUDY_END, isStudyDay, weekHasStudyDay, percen
 import { attentionForCase, COACHING_FOCUSES, partitionDashboardCases, visibleDashboardCases, observationSummary, nextAction } from './operations-model.mjs?v=20261205-fourweeks1';
 import { renderOperations, renderStudyWideTasks } from './operations-ui.mjs?v=20261205-fourweeks1';
 import {PARTICIPANT_STAGES,resolveParticipantStage,observationPhase,renderParticipantHeader} from './participant-workspace.mjs?v=20261205-fourweeks1';
-import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261207-opportunity-v2';
+import { bindResearchWorkspace, renderResearchWorkspace, clearResearchWorkspace } from './research-workspace.mjs?v=20261207-delivery-v3';
 import { captureMission, captureResourceMap, captureResourceOpenSections, draftPreviewUrl, draftRevisionManifest, fullDraftPreviewUrl, latestDraft, missionFromDraft, normalizeMission, renderGameCreation, resetMissionAuthoringState, resourcesFromWorkspace, restoreResourceOpenSections, sameDraftRevisionManifest, setupFromWorkspace } from './game-creation-ui.mjs?v=20261017-unified-upload-1';
 import { validateFullDraft } from './game-draft-validator.mjs?v=20261017-short-scene-1';
 import { friendlyBaselineError, renderCaseReport } from './case-report.mjs';
@@ -1190,6 +1190,7 @@ function renderFidelityForm(){
      </td>
      <td><input class="fidelity-note-compact" name="fidelity-note-${key}" maxlength="1000" placeholder="Required for No / N/A"></td>
    </tr>`).join('');
+ state.fidelityEvidence=null;
  $('#fidelity-form-wrap').innerHTML=`
    <form id="fidelity-form" class="compact-fidelity-review">
      <div class="fidelity-review-top">
@@ -1203,23 +1204,29 @@ function renderFidelityForm(){
        </table>
      </div>
      <label class="fidelity-overall-note">Optional overall note<input id="fidelity-overall" maxlength="2000" placeholder="Only if something about this delivery period needs context"></label>
-     <button class="primary">Confirm ${monday?'Weekly':'Daily'} Delivery Fidelity</button>
+     <button class="primary" id="fidelity-submit" disabled>Confirm ${monday?'Weekly':'Daily'} Delivery Fidelity</button>
      <p id="fidelity-message" class="message" aria-live="polite"></p>
    </form>`;
  $('#fidelity-date').addEventListener('change',loadFidelityEvidence);
  $('#fidelity-form').addEventListener('submit',submitFidelityReview);
 }
 async function loadFidelityEvidence(){
- const scope=$('#fidelity-scope').value,date=$('#fidelity-date').value;
+ const scope=$('#fidelity-scope').value,date=$('#fidelity-date').value,form=$('#fidelity-form'),caseId=state.readiness.case.id;
+ const evidenceRequest=Symbol('delivery-evidence');state.fidelityEvidenceRequest=evidenceRequest;state.fidelityEvidence=null;
+ $('#fidelity-submit').disabled=true;
+ form.querySelectorAll('input[type=radio]').forEach(el=>el.checked=false);
+ form.querySelectorAll('[data-evidence]').forEach(el=>el.textContent='Waiting for system evidence');
  if (!date || (scope==='daily'?!isStudyDay(date):(new Date(`${date}T00:00:00Z`).getUTCDay()!==1 || !weekHasStudyDay(date)))) {
    $('#fidelity-evidence').textContent=scope==='daily'?'Choose a scheduled Granite study day.':'Choose a Monday whose week contains a Granite study day.';
    return;
  }
  const args={target_participant_id:state.fidelity.participant_id,target_case_id:state.readiness.case.id,target_scope:scope,target_study_date:scope==='daily'?date:null,target_week_start:scope==='weekly'?date:null};
  const {data,error}=await state.client.rpc('research_admin_procedural_fidelity_evidence',args);
+ if(state.fidelityEvidenceRequest!==evidenceRequest||state.readiness?.case?.id!==caseId||$('#fidelity-form')!==form||$('#fidelity-scope').value!==scope||$('#fidelity-date').value!==date)return;
  if(error){$('#fidelity-evidence').textContent=error.message;return;}
- state.fidelityEvidence=data;
- $('#fidelity-evidence').innerHTML='<strong>System evidence loaded.</strong> Suggested scores are selected below; confirm or override before saving.';
+ state.fidelityEvidence={data,scope,date,caseId};
+ $('#fidelity-evidence').innerHTML='<strong>System evidence loaded.</strong> Review each component and select a rating. Sent status indicates provider acceptance, not confirmed receipt. A generated link does not prove distribution, and present-day access settings do not prove historical access. Leave the review unresolved if evidence is insufficient.';
+ $('#fidelity-submit').disabled=false;
  const evidenceFor=scope==='daily'?[data.daily_prompt,data.mission_availability,data.functional_access]:[data.weekly_usage_summary,data.qualtrics_weekly_report];
  COMPONENTS[scope].forEach(([key],i)=>{
    const evidence=evidenceFor[i]||{};
@@ -1231,14 +1238,12 @@ async function loadFidelityEvidence(){
      const statusClass=suggested==='yes'?'ready':suggested==='no'?'needs':'off';
      evidenceBox.innerHTML=`<span class="${statusClass}">${statusLabel}</span><small>${escapeHtml(basis)}</small>`;
    }
-   if(suggested){
-     const radio=document.querySelector(`[name="fidelity-${key}"][value="${suggested}"]`);
-     if(radio) radio.checked=true;
-   }
+   // Evidence is advisory, not an automatically recorded fidelity score.
  });
 }
 async function submitFidelityReview(event){
  event.preventDefault(); const scope=$('#fidelity-scope').value,date=$('#fidelity-date').value;
+ if(state.fidelityEvidence?.scope!==scope||state.fidelityEvidence?.date!==date||state.fidelityEvidence?.caseId!==state.readiness.case.id){$('#fidelity-message').textContent='Load evidence for the selected date before scoring.';return;}
  const components=Object.fromEntries(COMPONENTS[scope].map(([key])=>[key,{status:document.querySelector(`[name="fidelity-${key}"]:checked`)?.value,note:document.querySelector(`[name="fidelity-note-${key}"]`).value.trim()||null}]));
  const unscored=Object.entries(components).find(([,v])=>!v.status); if(unscored){$('#fidelity-message').textContent='Confirm each component before saving.';return;}
  const missing=Object.entries(components).find(([,v])=>['no','na'].includes(v.status)&&!v.note); if(missing){$('#fidelity-message').textContent='A brief note is required for every No and N/A.';return;}

@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const { supabaseFetch } = require('../api/research-admin-server');
 const weeklyCheckin = require('../server/weekly-checkin-service');
-const { denverDate, loadWeeklySummary } = require('../server/weekly-recap-service');
+const { denverDate, loadParticipantWeeklySummary } = require('../server/weekly-recap-service');
 const { buildWeeklyRecapEmail } = require('../server/weekly-recap-email');
 
 function authorized(request) {
@@ -123,12 +123,9 @@ module.exports = async function handler(request, response) {
           continue;
         }
 
+        const recap = await loadParticipantWeeklySummary(candidate, history, supabaseFetch, new Date());
+        if (recap.intervention_school_days === 0) throw new Error('No eligible intervention workdays in current recap week');
         const weeklyQualtricsUrl = await issueUrl(candidate, context);
-        const recap = await loadWeeklySummary(
-          candidate.case_id,
-          supabaseFetch,
-          new Date(context.week_end + 'T18:00:00Z')
-        );
         const email = buildWeeklyRecapEmail({
           summary: recap,
           weeklyQualtricsUrl,

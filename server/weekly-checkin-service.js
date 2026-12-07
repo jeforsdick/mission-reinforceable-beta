@@ -56,7 +56,7 @@ function resolvedInterventionPeriod(history = [], today) {
 function previousDate(dateKey) { const date=new Date(`${dateKey}T12:00:00Z`);date.setUTCDate(date.getUTCDate()-1);return date.toISOString().slice(0,10); }
 function eligibleInterventionWeeks(start, end) {
   return interventionWeeks(start,end).filter(week => {
-    for(let date=week.week_start;date<=week.week_end;){ if(isEligibleStudyDay(date))return true; const next=new Date(`${date}T12:00:00Z`);next.setUTCDate(next.getUTCDate()+1);date=next.toISOString().slice(0,10); }
+    for(let date=week.week_start;date<=week.week_end;){ if(date>=start&&date<=end&&isEligibleStudyDay(date))return true; const next=new Date(`${date}T12:00:00Z`);next.setUTCDate(next.getUTCDate()+1);date=next.toISOString().slice(0,10); }
     return false;
   });
 }

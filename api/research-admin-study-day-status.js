@@ -2,6 +2,7 @@
 const server = require('./research-admin-server');
 const { issueStatusUrls, dateParts, TIMEZONE, REASONS } = require('../server/study-day-status-service');
 const weekly = require('../server/weekly-checkin-service');
+const {loadParticipantPeriodSummary}=require('../server/weekly-recap-service');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function rows(path, options) {
@@ -75,9 +76,13 @@ module.exports = async function handler(request, response) {
     const period = interventionAdherencePeriod(phaseHistory, dateParts(new Date(), TIMEZONE));
     let adherence = null;
     if (period && period.period_end >= period.period_start) {
-      const rpc = await server.supabaseFetch('/rest/v1/rpc/mission_adherence_summary', { method: 'POST', body: JSON.stringify({ target_case_id: body.case_id, period_start: period.period_start, period_end: period.period_end }) });
-      if (!rpc.ok) throw new Error('Mission adherence summary could not be derived');
-      adherence = await rpc.json();
+      if(participant.is_test){
+        const rpc = await server.supabaseFetch('/rest/v1/rpc/mission_adherence_summary', { method: 'POST', body: JSON.stringify({ target_case_id: body.case_id, period_start: period.period_start, period_end: period.period_end }) });
+        if (!rpc.ok) throw new Error('Mission adherence summary could not be derived');
+        adherence = await rpc.json();
+      }else{
+        adherence=await loadParticipantPeriodSummary({participant_id:participant.id,case_id:participant.case_id},phaseHistory,server.supabaseFetch,period.period_start,period.period_end);
+      }
     }
     return server.json(response, 200, { history, current, adherence, adherence_period: period, adherence_state: period ? 'available' : 'intervention_not_started', reasons: REASONS });
   } catch (error) {

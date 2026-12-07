@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { isEligibleStudyDay } = require('./granite-study-calendar');
 const { buildMissionReminderEmail } = require('./mission-reminder-email');
+const { issueStatusUrls } = require('./study-day-status-service');
 
 const TYPES = Object.freeze({ DAILY: 'daily_prompt', FOLLOWUP: 'followup_reminder' });
 const SUBJECTS = Object.freeze({
@@ -16,8 +17,8 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function emailFor(type, teacherName, gameUrl) {
-  if (type === TYPES.DAILY) return buildMissionReminderEmail(gameUrl, teacherName, SUBJECTS[type]);
+function emailFor(type, teacherName, gameUrl, options = {}) {
+  if (type === TYPES.DAILY) return buildMissionReminderEmail(gameUrl, teacherName, SUBJECTS[type], options);
   const safeUrl = escapeHtml(gameUrl);
   const linkText = `Start Today’s Mission: ${gameUrl}`;
   if (type === TYPES.FOLLOWUP) {
@@ -106,9 +107,10 @@ function createHandler(type, dependencies = {}) {
         if (!claimResponse.ok) { summary.failed++; continue; }
         const [claim] = await claimResponse.json();
         if (!claim || !claim.claimed) { summary.skipped++; continue; }
-        const email = emailFor(type, candidate.teacher_name, process.env.TEACHER_GAME_URL);
         let provider;
         try {
+          const urls=type===TYPES.DAILY?await issueStatusUrls({participantId:candidate.participant_id,caseId:candidate.case_id,studyDate:date,origin:process.env.TEACHER_GAME_URL},{fetch:fetchImpl,stableDailySecret:process.env.CRON_SECRET}):{};
+          const email = emailFor(type, candidate.teacher_name, process.env.TEACHER_GAME_URL,{excuseUrl:urls.teacher_unavailable_url});
           const sendResponse = await fetchImpl('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey(candidate.participant_id, date, type) }, body: JSON.stringify({ from: email.from || process.env.TEACHER_REMINDER_FROM_EMAIL, to: [candidate.teacher_email], subject: email.subject, html: email.html, text: email.text }) });
           if (!sendResponse.ok) throw new Error(`Resend returned ${sendResponse.status}`);
           provider = await sendResponse.json();
