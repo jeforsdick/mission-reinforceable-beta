@@ -151,16 +151,32 @@ async function readCompleteRows(supabaseFetch,path){
   throw new Error('Weekly participation source exceeds review limit');
 }
 
-async function loadParticipantWeeklySummary(candidate,history,supabaseFetch,now=new Date()){
-  if(!candidate?.participant_id||!candidate?.case_id)throw new Error('Weekly participant assignment missing');
-  const window=currentStudyWeek(now),throughDate=denverDate(now);
+async function loadParticipationEvidence(candidate,supabaseFetch,start,end){
+  if(!candidate?.participant_id||!candidate?.case_id||!validDate(start)||!validDate(end)||end<start)throw new Error('Weekly participant assignment or period missing');
   const scope='participant_id=eq.'+encodeURIComponent(candidate.participant_id)+'&case_id=eq.'+encodeURIComponent(candidate.case_id);
-  // Read only narrow, server-side metadata. No names, survey answers, BSP content, or credentials enter the email or logs.
-  const a='/rest/v1/participant_study_day_status_events?'+scope+'&study_date=gte.'+window.week_start+'&study_date=lte.'+window.week_end+'&select=id,participant_id,case_id,study_date,reason,recorded_at&order=id.asc';
-  // A generous UTC window covers Denver's offset and daylight-saving time; participantWeeklySummary applies exact local dates.
-  const s='/rest/v1/game_sessions?'+scope+'&qa_mode=eq.false&status=eq.completed&ended_at=gte.'+shiftDate(window.week_start,-1)+'T00:00:00Z&ended_at=lt.'+shiftDate(window.week_end,2)+'T00:00:00Z&select=id,participant_id,case_id,mode,mission_id,game_content_version,status,qa_mode,ended_at&order=id.asc';
+  const a='/rest/v1/participant_study_day_status_events?'+scope+'&study_date=gte.'+start+'&study_date=lte.'+end+'&select=id,participant_id,case_id,study_date,reason,recorded_at&order=id.asc';
+  const s='/rest/v1/game_sessions?'+scope+'&qa_mode=eq.false&status=eq.completed&ended_at=gte.'+shiftDate(start,-1)+'T00:00:00Z&ended_at=lt.'+shiftDate(end,2)+'T00:00:00Z&select=id,participant_id,case_id,mode,mission_id,game_content_version,status,qa_mode,ended_at&order=id.asc';
   const [availability,sessions]=await Promise.all([readCompleteRows(supabaseFetch,a),readCompleteRows(supabaseFetch,s)]);
-  return participantWeeklySummary({participantId:candidate.participant_id,caseId:candidate.case_id,history,availability,sessions,window,throughDate});
+  return {availability,sessions};
+}
+async function loadParticipantWeeklySummary(candidate,history,supabaseFetch,now=new Date()){
+  const window=currentStudyWeek(now),throughDate=denverDate(now);
+  const evidence=await loadParticipationEvidence(candidate,supabaseFetch,window.week_start,window.week_end);
+  return participantWeeklySummary({participantId:candidate.participant_id,caseId:candidate.case_id,history,...evidence,window,throughDate});
+}
+async function loadParticipantPeriodSummary(candidate,history,supabaseFetch,start,end){
+  if(!validDate(start)||!validDate(end)||end<start)throw new Error('Invalid intervention period');
+  const evidence=await loadParticipationEvidence(candidate,supabaseFetch,start,end);
+  const total={scheduledStudyDays:0,excusedStudyDays:0,expectedMissionDays:0,completedExpectedMissionDays:0,periodStart:start,periodEnd:end,authoritativeTimezone:TIMEZONE,count_version:RECAP_COUNT_VERSION};
+  let monday=currentStudyWeek(new Date(start+'T18:00:00Z')).week_start;
+  while(monday<=end){
+    const window={week_start:monday,week_end:shiftDate(monday,4)};
+    const summary=participantWeeklySummary({participantId:candidate.participant_id,caseId:candidate.case_id,history,...evidence,window,throughDate:end});
+    total.scheduledStudyDays+=summary.intervention_school_days;total.excusedStudyDays+=summary.excused_days;
+    total.expectedMissionDays+=summary.expected_participation_days;total.completedExpectedMissionDays+=summary.days_practiced;
+    monday=shiftDate(monday,7);
+  }
+  return total;
 }
 
-module.exports = { TIMEZONE, QUALTRICS_HOST, validateWeeklyQualtricsUrl, denverDate, currentStudyWeek, eligibleStudyDays, summarizeSessions, loadWeeklySummary, RECAP_COUNT_VERSION, participantWeeklySummary, loadParticipantWeeklySummary };
+module.exports = { TIMEZONE, QUALTRICS_HOST, validateWeeklyQualtricsUrl, denverDate, currentStudyWeek, eligibleStudyDays, summarizeSessions, loadWeeklySummary, RECAP_COUNT_VERSION, participantWeeklySummary, loadParticipantWeeklySummary, loadParticipantPeriodSummary };
