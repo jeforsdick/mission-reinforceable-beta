@@ -38,9 +38,16 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function buildMissionReminderEmail(gameUrl, teacherName, subject = SUBJECT) {
+function buildMissionReminderEmail(gameUrl, teacherName, subject = SUBJECT, {excuseUrl=null} = {}) {
   const missionUrl = canonicalGameUrl(gameUrl);
   const ctaUrl = missionUrl.href;
+  let excuseText='',excuseHtml='';
+  if(excuseUrl){
+    const u=new URL(excuseUrl);
+    if(u.origin!==missionUrl.origin||u.pathname!=='/study-day-status/'||u.hash||u.username||u.password||!/^[-_A-Za-z0-9]{40,100}$/.test(u.searchParams.get('token')||'')||[...u.searchParams.keys()].length!==1)throw new Error('Invalid daily excuse link');
+    excuseText='\nNot working today? Excuse me from today: '+u.href+'\nConfirm on the next page. No reason is required.\n';
+    excuseHtml='<p style="margin:10px 0 0;">Not working today? <a href="'+escapeHtml(u.href)+'" style="color:#60388c;text-decoration:underline;">Excuse me from today</a>. Confirm on the next page. No reason is required.</p>';
+  }
   const assets = Object.fromEntries(Object.entries(ASSET_FILES).map(([key, file]) => [key, new URL(ASSET_ROOT + file, missionUrl.origin).href]));
   const greetingName = teacherFirstName(teacherName) || 'Hero';
   const greeting = `Good morning, ${greetingName}!`;
@@ -62,7 +69,7 @@ Mission: Reinforceable
 Do not reply directly to this email.
 If you have difficulty accessing the mission, please contact Jess at jess.olson@utah.edu.
 If the mission is unavailable or you are unable to complete it, please continue implementing the student's behavior support plan as usual.
-
+${excuseText}
 Thank you for being a hero in your student's journey!
 Every mission makes a difference.
 
@@ -92,7 +99,7 @@ Mission: Reinforceable is a research project designed to support educators in im
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f1eafa" style="width:100%;background-color:#f1eafa;border:2px solid #76509a;"><tr><td width="64" valign="top" align="center" style="padding:17px 0 17px 14px;"><img src="${assets.potion}" width="42" alt="Support potion" style="display:block;width:42px;height:auto;border:0;"></td><td style="padding:15px 16px;color:#44394a;font-size:13px;line-height:19px;">
 <p style="margin:0 0 6px;font-weight:bold;color:#553078;">Do not reply directly to this email.</p>
 <p style="margin:0 0 6px;">If you have difficulty accessing the mission, please contact Jess at <a href="mailto:jess.olson@utah.edu" style="color:#60388c;text-decoration:underline;">jess.olson@utah.edu</a>.</p>
-<p style="margin:0;">If the mission is unavailable or you are unable to complete it, please continue implementing the student's behavior support plan as usual.</p>
+<p style="margin:0;">If the mission is unavailable or you are unable to complete it, please continue implementing the student's behavior support plan as usual.</p>${excuseHtml}
 </td></tr></table></td></tr>
 <tr><td style="padding:16px 20px;background-color:#ffffff;border-top:1px solid #e6dfeb;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td width="52" valign="middle"><img src="${assets.heart}" width="38" alt="Heart of appreciation" style="display:block;width:38px;height:auto;border:0;"></td><td valign="middle" style="color:#49362d;font-size:14px;line-height:20px;"><p style="margin:0 0 2px;font-weight:bold;color:#60388c;">Thank you for being a hero in your student's journey!</p><p style="margin:0;">Every mission makes a difference.</p></td><td width="38" align="right" valign="middle"><img src="${assets.sparkle}" width="24" alt="Magical sparkle" style="display:block;width:24px;height:auto;border:0;"></td></tr></table>
