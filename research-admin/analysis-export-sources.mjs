@@ -1,7 +1,7 @@
 // Read-only, allowlisted capture through the existing Research Admin authorization and RLS.
 // Never persist the source payload or send it to another service. No .select('*'), writes, or token tables.
 import {isResearchCase,validStudyCode} from './research-workspace-model.mjs';
-export const EXPORT_VERSION='mr-coded-analysis-2026-12-07-v2';
+export const EXPORT_VERSION='mr-coded-analysis-2026-12-07-v3';
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const S=(key,table,fields,foreign='case_id',order='id',nonQa=false)=>({key,table,fields,foreign,order,nonQa});
 export const TABLES=[
