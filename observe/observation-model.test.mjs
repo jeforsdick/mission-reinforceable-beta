@@ -92,8 +92,9 @@ test("training teaches and stores repeated fidelity opportunities", () => {
   assert.match(training, /fidelityOpportunities/);
   assert.match(training, /\+ Add another opportunity/);
   assert.match(training, /elapsed_seconds:Math\.max/);
-  assert.match(page, /score every opportunity/i);
-  assert.match(page, /desired outcome occurred/i);
+  const trainingText = page.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  assert.match(trainingText, /score every opportunity/i);
+  assert.match(trainingText, /desired outcome occurred/i);
 });
 
 test("opportunity migration is backward compatible", () => {
