@@ -1,0 +1,32 @@
+name: Protected measurement draft local Supabase QA
+on:
+  push:
+    branches: ['dev/observation-measurement-v2']
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/dev/observation-measurement-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0
+      - name: Confirm no hosted credentials and replay real migrations locally
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          docker info
+          supabase start
+          supabase db reset --local
+      - name: Exercise draft adapter against actual Supabase auth and existing observation RPCs
+        run: |
+          set -euo pipefail
+          { printf "SET mr.measurement_v2_local_qa = 'true';\n"; cat scripts/measurement-v2-qa/protected-draft.sql scripts/measurement-v2-qa/protected-draft-test.sql; } | docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postgres -v ON_ERROR_STOP=1
+      - name: Verify schema errors
+        run: supabase db lint --local --level error
