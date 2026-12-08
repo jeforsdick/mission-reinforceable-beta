@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { finalizeFictionalObservation, compareObservations } from "../../observe/measurement-v2.mjs";
+import { makeRecord, loadExample } from "./fixtures.mjs";
+test("blank replay cannot silently submit",()=>assert.throws(()=>finalizeFictionalObservation(makeRecord())));
+test("mixed fixture has two correct, one incorrect, one unobservable",()=>{const s=finalizeFictionalObservation(loadExample("mixed")).summary;assert.equal(s.fidelity.correct,2);assert.equal(s.fidelity.incorrect,1);assert.equal(s.fidelity.unobservable,1);assert.equal(s.fidelity.percent,200/3);assert.equal(s.student.observed,119);});
+test("zero fidelity fixture preserves student behavior",()=>{const s=finalizeFictionalObservation(loadExample("zero-fidelity")).summary;assert.equal(s.fidelity.percent,null);assert.equal(s.student.percent,100/120);});
+test("zero student fixture preserves fidelity",()=>{const s=finalizeFictionalObservation(loadExample("zero-student")).summary;assert.equal(s.fidelity.percent,100);assert.equal(s.student.percent,null);});
+test("paired fixture reproduces worked examples",()=>{const a=finalizeFictionalObservation(loadExample("pair","A")),b=finalizeFictionalObservation(loadExample("pair","B"));const x=compareObservations(a.record,b.record,{tolerance_seconds:5,common_start_confirmed:true,observability_reviewed:true});assert.equal(x.fidelity.percent,400/7);assert.equal(x.student.percent,10000/115);assert.equal(x.fidelity.review_required,false);});
+test("QA page cannot connect to live systems",()=>{const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8"),js=fs.readFileSync(new URL("./collector.mjs",import.meta.url),"utf8");assert.match(html,/connect-src 'none'/);assert.match(html,/form-action 'none'/);assert.doesNotMatch(js,/\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|createClient)\s*[.(]/);assert.doesNotMatch(html,/src=["']https?:/);});
