@@ -23,8 +23,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
-    env:
-      MR_QA_BROWSER_RECORDS: ${{ runner.temp }}/mr-measurement-fictional-records.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +38,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/mr-measurement-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.56.1
           echo "MR_PLAYWRIGHT_MODULE=$RUNNER_TEMP/mr-measurement-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
           echo "MR_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          echo "MR_QA_BROWSER_RECORDS=$RUNNER_TEMP/mr-measurement-fictional-records.json" >> "$GITHUB_ENV"
       - name: Actual Chromium fictional collector replay
         run: node scripts/measurement-v2-qa/browser.mjs
       - name: Confirm local PostgreSQL client
