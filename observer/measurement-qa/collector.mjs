@@ -1,7 +1,7 @@
 import { summarizeObservation, finalizeFictionalObservation, compareObservations } from "../../observe/measurement-v2.mjs";
 import { makeRecord, expectedReview, loadExample } from "./fixtures.mjs";
 const $=id=>document.getElementById(id);
-const state={observer:"A",records:{A:makeRecord("A"),B:makeRecord("B")},submitted:{A:null,B:null},clock:{A:0,B:0},interval:{A:0,B:0},pending:{A:null,B:null},counter:0};
+const state={observer:"A",records:{A:makeRecord("A"),B:makeRecord("B")},submitted:{A:null,B:null},clock:{A:0,B:0},interval:{A:0,B:0},pending:{A:{},B:{}},counter:0};
 const current=()=>state.records[state.observer], locked=()=>!!state.submitted[state.observer];
 const reviews={events_reviewed:"Recorded events reviewed",no_opportunity:"No opportunity confirmed",limited_observability:"Limited observability reviewed"};
 const scoreLabels={implemented:"Implemented as written",not_implemented:"Not implemented as written",unobservable:"Known opportunity unobservable",occurred:"Occurred",did_not_occur:"Did not occur",not_observed:"Not observed"};
@@ -12,15 +12,15 @@ function button(text,fn,{disabled=false,cls=""}={}){const b=node("button",text,c
 function field(label,control){const w=node("label",undefined,"field");w.append(node("span",label),control);return w;}
 function input(type,value){const n=node("input");n.type=type;n.value=value;return n;}
 function metric(title,value,caption){const c=node("div",undefined,"result-card");c.append(node("div",title),node("div",value,"metric"),node("small",caption));return c;}
-function getClock(){const x=Number($("replay-time").value);if(!Number.isInteger(x)||x<0||x>1800)throw Error("Replay time must be a whole second from 0 to 1800");return x;}
+function getClock(){if(!$("replay-time").value.trim())throw Error("Enter a replay time");const x=Number($("replay-time").value);if(!Number.isInteger(x)||x<0||x>1800)throw Error("Replay time must be a whole second from 0 to 1800");return x;}
 function setClock(value){state.clock[state.observer]=value;$("replay-time").value=value;$("clock").textContent=fmt(value);}
 function markEdited(target){delete current().target_reviews[target];state.submitted[state.observer]=null;clearComparison();}
 function clearComparison(){$("comparison").hidden=true;$("compare-error").textContent="";$("common-start").checked=false;$("observability").checked=false;}
 function error(message){$("error").textContent=message;}
 function handle(fn){try{error("");fn();}catch(e){error(e.message);}}
 function changeTarget(target,fn){if(locked())return;handle(()=>{fn();markEdited(target);render();});}
-function resetSelected(){state.records[state.observer]=makeRecord(state.observer);state.submitted[state.observer]=null;state.clock[state.observer]=0;state.interval[state.observer]=0;state.pending[state.observer]=null;clearComparison();render();}
-function load(kind){state.records[state.observer]=loadExample(kind,state.observer);state.submitted[state.observer]=null;state.pending[state.observer]=null;state.clock[state.observer]=1800;state.interval[state.observer]=0;clearComparison();render();}
+function resetSelected(){state.records[state.observer]=makeRecord(state.observer);state.submitted[state.observer]=null;state.clock[state.observer]=0;state.interval[state.observer]=0;state.pending[state.observer]={};clearComparison();render();}
+function load(kind){state.records[state.observer]=loadExample(kind,state.observer);state.submitted[state.observer]=null;state.pending[state.observer]={};state.clock[state.observer]=1800;state.interval[state.observer]=0;clearComparison();render();}
 function renderTargets(){
   const root=$("targets");root.replaceChildren();
   for(const t of current().targets){
@@ -40,21 +40,21 @@ function renderTargets(){
       const row=node("div",undefined,"event-row");
       row.append(node("span",fmt(w.start_seconds)+"–"+fmt(w.end_seconds)+" · occurrence unobservable · "+w.reason),button("Remove",()=>changeTarget(t.id,()=>{current().unobservable_windows=current().unobservable_windows.filter(x=>x!==w);}),{disabled:locked()}));group.append(row);
     }
-    const pending=state.pending[state.observer];
-    if(pending?.target===t.id){
+    const pending=state.pending[state.observer][t.id];
+    if(pending){
       const entry=node("div",undefined,"entry");entry.append(node("strong","Opportunity opened at "+fmt(pending.anchor)));
-      const outcome=node("select");for(const [v,l] of [["unclear","Unclear / not yet determinable"],["yes","Yes"],["no","No"]]){const o=node("option",l);o.value=v;outcome.append(o);}
+      const outcome=node("select");for(const [v,l] of [["unclear","Unclear / not yet determinable"],["yes","Yes"],["no","No"]]){const o=node("option",l);o.value=v;outcome.append(o);}outcome.value="unclear";
       const reason=input("text","");reason.placeholder="Fictional reason only";
       const controls=node("div",undefined,"controls");
       const add=implementation=>changeTarget(t.id,()=>{
         const scored=getClock();if(scored<pending.anchor)throw Error("Score time cannot precede the opportunity anchor");
         if(implementation==="unobservable"&&!reason.value.trim())throw Error("Enter a fictional reason for an unobservable opportunity");
         current().events.push({event_id:"qa-"+state.observer+"-"+(++state.counter),target_id:t.id,anchor_seconds:pending.anchor,scored_seconds:scored,implementation,desired_outcome:implementation==="implemented"?outcome.value:null,...(implementation==="unobservable"?{reason:reason.value.trim()}: {})});
-        state.pending[state.observer]=null;
+        delete state.pending[state.observer][t.id];
       });
-      controls.append(button("Implemented",()=>add("implemented"),{cls:"score-good",disabled:locked()}),button("Not implemented",()=>add("not_implemented"),{cls:"score-error",disabled:locked()}),button("Unobservable",()=>add("unobservable"),{disabled:locked()}),button("Cancel",()=>{state.pending[state.observer]=null;render();},{disabled:locked()}));
+      controls.append(button("Implemented",()=>add("implemented"),{cls:"score-good",disabled:locked()}),button("Not implemented",()=>add("not_implemented"),{cls:"score-error",disabled:locked()}),button("Unobservable",()=>add("unobservable"),{disabled:locked()}),button("Cancel",()=>{delete state.pending[state.observer][t.id];render();},{disabled:locked()}));
       entry.append(field("Desired outcome (correct only)",outcome),field("Reason (unobservable only)",reason),controls);group.append(entry);
-    }else group.append(button("+ Record opportunity",()=>handle(()=>{state.pending[state.observer]={target:t.id,anchor:getClock()};render();}),{disabled:locked()||!!pending,cls:"primary"}));
+    }else group.append(button("+ Record opportunity",()=>handle(()=>{state.pending[state.observer][t.id]={target:t.id,anchor:getClock()};render();}),{disabled:locked(),cls:"primary"}));
     const period=node("details");period.append(node("summary","Record a period when opportunities could not be observed"));
     const a=input("number",state.clock[state.observer]);a.min=0;a.max=1800;a.step=1;const b=input("number",Math.min(state.clock[state.observer]+15,1800));b.min=0;b.max=1800;b.step=1;
     const reason=input("text","");reason.placeholder="Fictional reason";
@@ -92,13 +92,13 @@ function render(){
   $("observer").value=state.observer;setClock(state.clock[state.observer]);$("lock-status").textContent=locked()?"Submitted / locked":"Not submitted";
   $("replay-time").disabled=locked();$("advance").disabled=locked();renderTargets();renderIntervals();
   const submission=state.submitted[state.observer];$("submitted").hidden=!submission;
-  if(submission){const s=submission.summary;$("summary").replaceChildren(metric("Opportunity fidelity",pct(s.fidelity.percent),s.fidelity.correct+" / "+s.fidelity.scoreable+" scoreable"),metric("Student behavior",pct(s.student.percent),s.student.occurred+" / "+s.student.observed+" observed"),metric("Supplemental item fidelity",pct(s.fidelity.item_percent),s.fidelity.item_correct+" / "+s.fidelity.item_scoreable+" items"));$("raw").textContent=JSON.stringify(submission,null,2);}
+  if(submission){const s=submission.summary;$("summary").replaceChildren(metric("Opportunity fidelity",pct(s.fidelity.percent),s.fidelity.correct+" / "+s.fidelity.scoreable+" scoreable"),metric("Student behavior",pct(s.student.percent),s.student.occurred+" / "+s.student.observed+" observed"),metric("Supplemental item fidelity",pct(s.fidelity.item_percent),s.fidelity.item_correct+" / "+s.fidelity.item_scoreable+" items"));$("raw").textContent=JSON.stringify(submission,null,2);}else{$("summary").replaceChildren();$("raw").textContent="";}
   $("compare").disabled=!(state.submitted.A&&state.submitted.B);
 }
 $("blank").addEventListener("click",resetSelected);
 $("reset-record").addEventListener("click",resetSelected);
 for(const k of ["mixed","zero-fidelity","zero-student"])$(k).addEventListener("click",()=>load(k));
-$("pair").addEventListener("click",()=>{for(const k of ["A","B"]){state.records[k]=loadExample("pair",k);state.submitted[k]=null;state.pending[k]=null;state.clock[k]=1800;state.interval[k]=0;}clearComparison();state.observer="A";render();});
+$("pair").addEventListener("click",()=>{for(const k of ["A","B"]){state.records[k]=loadExample("pair",k);state.submitted[k]=null;state.pending[k]={};state.clock[k]=1800;state.interval[k]=0;}clearComparison();state.observer="A";render();});
 $("observer").addEventListener("change",()=>{state.observer=$("observer").value;error("");render();});
 $("replay-time").addEventListener("change",()=>handle(()=>setClock(getClock())));
 $("advance").addEventListener("click",()=>handle(()=>setClock(Math.min(1800,getClock()+15))));
@@ -106,7 +106,7 @@ $("previous").addEventListener("click",()=>{state.interval[state.observer]=Math.
 $("next").addEventListener("click",()=>{state.interval[state.observer]=Math.min(119,state.interval[state.observer]+1);renderIntervals();});
 document.querySelectorAll("[data-student]").forEach(b=>b.addEventListener("click",()=>{if(locked())return;current().interval_scores[state.interval[state.observer]]=b.dataset.student;state.interval[state.observer]=Math.min(119,state.interval[state.observer]+1);clearComparison();renderIntervals();}));
 for(const [id,v] of [["fill-absent","did_not_occur"],["fill-unobserved","not_observed"]])$(id).addEventListener("click",()=>{if(locked())return;current().interval_scores=current().interval_scores.map(x=>x??v);clearComparison();renderIntervals();});
-$("submit").addEventListener("click",()=>handle(()=>{if(locked())return;if(state.pending[state.observer])throw Error("Resolve the open opportunity before submitting");state.submitted[state.observer]=finalizeFictionalObservation(current());clearComparison();render();}));
+$("submit").addEventListener("click",()=>handle(()=>{if(locked())return;if(Object.keys(state.pending[state.observer]).length)throw Error("Resolve all open opportunities before submitting");state.submitted[state.observer]=finalizeFictionalObservation(current());clearComparison();render();}));
 $("compare").addEventListener("click",()=>{
   $("compare-error").textContent="";$("comparison").hidden=true;
   try{
