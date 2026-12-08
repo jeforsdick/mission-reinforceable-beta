@@ -32,7 +32,7 @@ jobs:
           test -z "${SUPABASE_ACCESS_TOKEN:-}"
           test -z "${SUPABASE_DB_URL:-}"
       - name: Native Node regression tests
-        run: node --test observe/measurement-v2.test.mjs observer/measurement-qa/fixtures.test.mjs observe/observation-model.test.mjs observe/opportunity-analysis.test.mjs research-admin/measurement-v2-review.test.mjs research-admin/analysis-export.test.mjs research-admin/measurement-audit.test.mjs
+        run: node --test observe/measurement-v2.test.mjs observer/measurement-qa/fixtures.test.mjs observe/observation-model.test.mjs observe/opportunity-analysis.test.mjs research-admin/measurement-v2-review.test.mjs research-admin/analysis-export.test.mjs research-admin/measurement-audit.test.mjs research-admin/sam-calibration-v2.test.mjs
       - name: Install pinned browser test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/mr-measurement-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.56.1
@@ -48,3 +48,5 @@ jobs:
         run: node scripts/measurement-v2-qa/database.mjs
       - name: Existing Observer and Research Admin portal integration with coded ZIP
         run: node scripts/measurement-v2-qa/portal-integration.mjs
+      - name: Existing Sam practice comparison without collector changes
+        run: node scripts/measurement-v2-qa/sam-comparison-browser.mjs
