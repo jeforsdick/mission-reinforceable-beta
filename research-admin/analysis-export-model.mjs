@@ -348,3 +348,7 @@ export function buildAnalysisPackage(capture){
  return {entries,inventory,manifest,flags,tables,caseCount:cases.length};
 }
 export function packageZip(pkg){return makeZip(pkg.entries);}
+
+// Additive isolated measurement-v2 export; normal buildAnalysisPackage remains unchanged.
+import {buildDraftMeasurementPackage} from './measurement-v2-review.mjs';
+export function buildMeasurementV2QaPackage(records,options={}){return buildDraftMeasurementPackage(records,{...options,csvRows});}
