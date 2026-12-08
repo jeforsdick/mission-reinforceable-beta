@@ -147,7 +147,7 @@ begin
  started:=public.research_observer_start_observation(target_slot);
  select * into rec from public.research_observation_records_v2 r where r.id=(started->>'id')::uuid for update;
  if rec.id is null or rec.auth_user_id is distinct from caller or rec.observer_id is distinct from oid or rec.status<>'draft'
-    or rec.case_id is distinct from slot.case_id or rec.observer_role is distinct from case when oid=slot.primary_observer_id then 'primary' else 'secondary' end then
+    or rec.case_id is distinct from slot.case_id or rec.observer_role is distinct from (case when oid=slot.primary_observer_id then 'primary' else 'secondary' end) then
   raise exception 'Current assigned draft required' using errcode='55000';
  end if;
  -- A changed active checklist must not silently alter the frozen scoring guide.
