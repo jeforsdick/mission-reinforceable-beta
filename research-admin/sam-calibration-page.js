@@ -1,3 +1,4 @@
+import {mountSamCalibrationV2} from "./sam-calibration-v2-ui.mjs";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const stamp=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
@@ -37,6 +38,7 @@ function paint(){
  const events=(r.fidelity_opportunities||[]).filter(e=>e.target_id===id).sort((a,b)=>Number(a.elapsed_seconds)-Number(b.elapsed_seconds));
  return '<div class="person"><h3>'+esc(r.observer_name)+'</h3>'+(events.length?events.map(e=>'<div class="event"><b>+'+stamp(Number(e.elapsed_seconds)||0)+'</b>'+esc(e.implementation==="implemented"?"Implemented":"Not implemented")+' · Outcome: '+esc(e.implementation==="implemented"?(e.desired_outcome??"Not rated"):"N/A")+'</div>').join(""):'<div class="event">No opportunity recorded</div>')+'</div>';
  }).join("")+'</div>').join("");
+ mountSamCalibrationV2($("sam-v2-panel"),records);
 }
 async function refresh(){
  status("Loading saved Sam calibration attempts…");
