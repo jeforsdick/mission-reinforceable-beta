@@ -54,7 +54,7 @@ export async function mountMeasurementV2Observer(){
  function indexAt(s){return Math.min(119,Math.floor(s/15));}
  function currentCode(){return record.interval_scores[indexAt(elapsed)];}
  function assignInterval(i,code){const old=record.interval_scores[i];if(old==="occurred")return;record.interval_scores[i]=code;}
- function closeInterval(i,observed){if(record.interval_scores[i]==="occurred")return;assignInterval(i,observed?(notObserved?"not_observed":continuing?"occurred":"did_not_occur"):"not_observed");}
+ function closeInterval(i,observed){if(["occurred","not_observed"].includes(record.interval_scores[i]))return;assignInterval(i,observed?(notObserved?"not_observed":continuing?"occurred":"did_not_occur"):"not_observed");}
  function advanceTo(next,observed){
   if(!active||locked||!Number.isInteger(next)||next<elapsed||next>1800){error("Replay time must advance monotonically within the 30-minute session.");return;}
   if(next===elapsed)return;
@@ -98,7 +98,7 @@ export async function mountMeasurementV2Observer(){
    }
    for(const w of ws){const row=el("div",formatClock(w.start_seconds)+"–"+formatClock(w.end_seconds)+" occurrence unobservable","review-opportunity-row");if(review)row.append(btn("Remove accidental period",()=>{record.unobservable_windows=record.unobservable_windows.filter(x=>x!==w);dirty(t.id);renderReview();}));actions.append(row);}
    if(!review){
-    const open=btn("+ Record opportunity onset",()=>{if(!active||elapsed===1800)return;const p={id:"portal-"+role+"-"+(++counter),target:t.id,anchor:elapsed};pending.set(p.id,p);dirty(t.id);renderCollector();},"add-opportunity");open.disabled=elapsed===1800;actions.append(open);
+    const open=btn("+ Record opportunity onset",()=>{if(!active||elapsed===1800||windows.has(t.id))return;const p={id:"portal-"+role+"-"+(++counter),target:t.id,anchor:elapsed};pending.set(p.id,p);dirty(t.id);renderCollector();},"add-opportunity");open.disabled=elapsed===1800||windows.has(t.id);actions.append(open);
     for(const p of pending.values())if(p.target===t.id){
      const row=el("div",undefined,"opportunity-entry");row.append(el("small","Opened "+formatClock(p.anchor)));
      for(const v of ["implemented","not_implemented","unobservable"])row.append(btn(labels[v],()=>{record.events.push({event_id:p.id,target_id:t.id,anchor_seconds:p.anchor,scored_seconds:elapsed,implementation:v,desired_outcome:v==="implemented"?"unclear":null,...(v==="unobservable"?{reason:"Fictional response unobservable"}:{})});pending.delete(p.id);dirty(t.id);renderCollector();}));
