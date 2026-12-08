@@ -1,0 +1,49 @@
+name: Isolated observation measurement v2 QA
+on:
+  push:
+    branches: ['dev/observation-measurement-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fictional-measurement:
+    if: github.ref == 'refs/heads/dev/observation-measurement-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: mr_measurement_qa
+          POSTGRES_PASSWORD: fictional-qa-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mr_measurement_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MR_QA_BROWSER_RECORDS: ${{ runner.temp }}/mr-measurement-fictional-records.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fail closed if production database credentials are present
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+      - name: Native Node regression tests
+        run: node --test observe/measurement-v2.test.mjs observer/measurement-qa/fixtures.test.mjs observe/observation-model.test.mjs observe/opportunity-analysis.test.mjs
+      - name: Install pinned browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mr-measurement-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.56.1
+          echo "MR_PLAYWRIGHT_MODULE=$RUNNER_TEMP/mr-measurement-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+          echo "MR_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Actual Chromium fictional collector replay
+        run: node scripts/measurement-v2-qa/browser.mjs
+      - name: Confirm local PostgreSQL client
+        run: |
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Browser to disposable PostgreSQL round-trip and rejection tests
+        run: node scripts/measurement-v2-qa/database.mjs
