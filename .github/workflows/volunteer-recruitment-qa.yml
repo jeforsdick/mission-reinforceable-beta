@@ -1,0 +1,50 @@
+name: Volunteer recruitment privacy and browser QA
+on:
+  pull_request:
+    paths:
+      - 'volunteer/**'
+      - 'research-admin/volunteer-recruitment.mjs'
+      - 'research-admin/spring-planner-bootstrap.mjs'
+      - 'supabase/migrations/20261209010000_public_volunteer_recruitment.sql'
+      - 'scripts/volunteer-*'
+      - '.github/workflows/volunteer-recruitment-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mr-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.56.1
+          echo "MR_PLAYWRIGHT_MODULE=$RUNNER_TEMP/mr-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+          echo "MR_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - run: |
+          node --check volunteer/volunteer.mjs
+          node --check research-admin/volunteer-recruitment.mjs
+          node --check research-admin/spring-planner-bootstrap.mjs
+          node scripts/volunteer-browser-test.mjs
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.121.0
+      - name: Replay and test disposable local database
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          supabase start
+          supabase db reset --local
+          supabase db lint --local --level error
+          docker exec -i supabase_db_mission-reinforceable-local psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/volunteer-recruitment-local-test.sql
