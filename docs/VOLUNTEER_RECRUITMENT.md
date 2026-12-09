@@ -1,0 +1,7 @@
+# Public volunteer recruitment
+
+Route /volunteer/ requires no account. Public projection contains opaque revision-bound tokens and date/start/end only: no school, teacher, student, tier, phase, assignments or other volunteers. Closed by default. Research Admin > Calendar > Public interest & availability can open/close it.
+
+Volunteers provide contact details and optional availability, not consent to research participation or a commitment. Full /observe/ training stays authenticated. No compensation is promised. Private schema with RLS, no client table grants, insert-only public RPC, honeypot, bounded input, idempotency and throttles (no CAPTCHA; monitor spam, close if necessary). Do not log or export recruiting contact information into research datasets.
+
+Admin must verify identity and research-team authorization, provision matching confirmed login, and enable planning access. Explicit transfer rechecks unique active matching account and unchanged open windows. It never grants clearance, assigns roles, enrolls cases or links official observations; withdrawn or stale selections are skipped. Contact the volunteer before official assignment. Interest-only volunteers choose times after onboarding. Follow institutional authorization and retention requirements. Deploy after privacy and local replay tests, leave closed until authorized to share.

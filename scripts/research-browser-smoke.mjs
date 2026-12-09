@@ -132,6 +132,7 @@ function installFixture({mode,data}){
     case 'research_admin_observer_training_dashboard':return ok([]);
     case 'research_admin_spring_ioa_progress':return ok([]);
     case 'research_admin_spring_availability_review':return ok({availability,plans:rolePlans,researcher_ids:[fixture.observerId]});
+    case 'research_admin_volunteer_list':return ok({open:false,requests:[{id:'fictional-volunteer-request',name:'Fictional interested volunteer',email:'volunteer@example.invalid',program:'masters',status:'new',submitted_at:'2026-12-09T16:00:00Z',matches:[],selections:[{date:'2027-01-05',start:'09:30:00',end:'10:00:00',current:true}]}]});
     case 'research_admin_delivery_reliability_dashboard':return ok({reviewers:[],assignments:[],candidates:[]});
     case 'research_admin_teacher_measures_dashboard':return ok({cases:fixture.cases.map(c=>({case_id:c.id,study_id:c.study_id,archived:false,phase_history:c.phase_history,measures:[],weeks:[]})),responses:[]});
     case 'research_admin_procedural_fidelity_dashboard':return ok({participant_id:fixture.participantId,case_id:fixture.caseId,history:[],components:[]});
@@ -237,6 +238,12 @@ try{
  assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>/record_preparation_event|record_checklist_status|record_measure|record_phase|start_intervention/.test(x.name)).length),0);
  console.log('Five dyad checklists: one-click check, uncheck, refresh persistence, and no official record mutations passed.');
  await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Dyad 1');await textHas(p,'#spring-planner-admin','Fictional Academy');
+ await textHas(p,'#volunteer-recruitment-admin','Fictional interested volunteer');
+ await p.locator('#volunteer-recruitment-admin details summary').click();
+ await textHas(p,'#volunteer-recruitment-admin','volunteer@example.invalid');
+ assert.equal(await p.locator('#volunteer-recruitment-admin').getByRole('button',{name:'Transfer availability'}).isDisabled(),true);
+ assert.equal(await p.locator('#volunteer-recruitment-admin').getByRole('link',{name:'Open public volunteer page'}).getAttribute('href'),'/volunteer/');
+ await p.locator('#volunteer-recruitment-admin details summary').click();
  for(const [phase,color] of [['baseline','rgb(238, 231, 246)'],['intervention','rgb(224, 242, 230)'],['maintenance','rgb(226, 237, 251)']]){
   assert.equal(await p.locator('#spring-planner-admin .mrp-day-events .mrp-phase-'+phase).first().evaluate(el=>getComputedStyle(el).backgroundColor),color);
  }

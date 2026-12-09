@@ -230,7 +230,12 @@ eq((await captureResearchData(client({wrongBinding:true}))).ok,false);
 // Capture is performed at execution time; freeze only its as-of timestamp for future fictional study dates.
 const pkg=buildAnalysisPackage({...capture,startedAt:at(endOfStudy),capturedAt:at(endOfStudy)});
 const table=name=>pkg.tables[name].map(row=>Object.fromEntries(DATASETS.find(x=>x.name===name).columns.map((col,i)=>[col.field,row[i]])));
-eq(pkg.caseCount,5);eq(DATASETS.length,40);eq(pkg.entries.length,46);
+eq(pkg.caseCount,5);
+// Assert the actual export contract, not a stale pre-adherence count. Recruiting contacts must remain outside it.
+const expectedDatasets=["participants","phase_history","stagger_history","permission_preparation_history","probe_events","intervention_start_reviews","setup_history","fidelity_targets","observation_outcomes","observation_summary_revisions","official_observation_slots","observer_records","fidelity_item_scores","fidelity_opportunities","recorded_opportunity_summary","recorded_opportunity_strategy_summary","student_intervals","classroom_ioa","classroom_ioa_coverage","observer_training","observer_clearance","study_day_context_history","intervention_access_events","mission_sessions","mission_decisions","resource_usage","intervention_exposure_days","email_delivery_events","weekly_report_admin","expected_weekly_reports","delivery_reviews","delivery_components","delivery_reliability","delivery_reliability_items","delivery_reviewer_status","coaching_contacts","context_events","measure_admin_history","teacher_response_revisions","teacher_measure_items","teacher_measure_factors","tses_change","qualitative_index"];
+eq(DATASETS.map(s=>s.name).sort(),[...expectedDatasets].sort());
+eq(Object.keys(pkg.tables).sort(),[...expectedDatasets].sort());
+eq(pkg.entries.map(e=>e.name).sort(),[...expectedDatasets.map(n=>n+'.csv'),'source_status.csv','quality_flags.csv','data_dictionary.csv','instrument_scoring_key.csv','manifest.json','README.txt'].sort());
 const counts=data.observations.length,pairs=data.comparisons.length;
 eq(table('observation_outcomes').length,counts);eq(table('observation_summary_revisions').length,counts+1);
 eq(table('student_intervals').length,(counts+pairs)*120);
@@ -255,4 +260,4 @@ ac.archived_at=at(endOfStudy);ac.current_phase='withdrawn';ac.phase_history.push
 const finalArchive=buildAnalysisPackage({...archived,startedAt:at(endOfStudy),capturedAt:at(endOfStudy)});
 eq(finalArchive.caseCount,5);eq(finalArchive.manifest.archived_count,1);eq(finalArchive.manifest.withdrawn_count,1);
 eq(JSON.stringify(data),before,'full fixture must remain unchanged');
-console.log('Fictional lifecycle: '+assertions+' assertions; '+counts+' finalized observations; '+pairs+' formal paired comparisons; '+data.raw.length+' raw records; '+(data.raw.length*120)+' intervals; 103 instructional days; 88 completed missions; 40 datasets.');
+console.log('Fictional lifecycle: '+assertions+' assertions; '+counts+' finalized observations; '+pairs+' formal paired comparisons; '+data.raw.length+' raw records; '+(data.raw.length*120)+' intervals; 103 instructional days; 88 completed missions; '+expectedDatasets.length+' datasets.');
