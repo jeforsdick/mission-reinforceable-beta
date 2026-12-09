@@ -22,7 +22,7 @@ function render(){
  for(let d=1;d<=days;d++){
    const date=m+'-'+String(d).padStart(2,'0'),windows=relevant.filter(r=>r.date===date),cell=el('div','day'+(!windows.length?' no-slots':''));
    cell.append(el('span','date',dayLabel(date)));
-   for(const s of windows){const lab=el('label','slot'),cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.has(s.token);cb.disabled=pending;cb.setAttribute('aria-label',dayLabel(date)+' '+timeLabel(s.start)+' to '+timeLabel(s.end));cb.addEventListener('change',()=>{if(cb.checked)chosen.add(s.token);else chosen.delete(s.token);count();});lab.append(cb,el('span','',timeLabel(s.start)+' – '+timeLabel(s.end)));cell.append(lab);}
+   for(const s of windows){const school=s.school||'School to be confirmed',lab=el('label','slot'),cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.has(s.token);cb.disabled=pending;cb.setAttribute('aria-label',dayLabel(date)+' '+timeLabel(s.start)+' to '+timeLabel(s.end)+' · '+school);cb.addEventListener('change',()=>{if(cb.checked)chosen.add(s.token);else chosen.delete(s.token);count();});const details=el('span','slot-details');details.append(el('strong','slot-school',school),el('span','slot-time',timeLabel(s.start)+' – '+timeLabel(s.end)));lab.append(cb,details);cell.append(lab);}
    grid.append(cell);
  }root.append(grid);
 }

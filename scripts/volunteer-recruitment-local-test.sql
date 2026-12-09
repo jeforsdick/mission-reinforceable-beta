@@ -22,7 +22,7 @@ begin
  insert into public.research_observer_accounts(observer_id,auth_user_id,active) select id,id,true from public.research_observers where observer_code like 'VOL-TEST-%' on conflict(observer_id) do update set auth_user_id=excluded.auth_user_id,active=true;
  insert into public.research_spring_planner_members(observer_id,enabled) select id,observer_code='VOL-TEST-2' from public.research_observers where observer_code like 'VOL-TEST-%' on conflict(observer_id) do update set enabled=excluded.enabled;
  insert into public.research_spring_planner_slots(id,tier,observation_date,planned_start,planned_end,school,teacher_initials,phase,purpose,ioa_target,status) values
- ('b7c72000-0000-4000-8000-000000000010',1,d,'09:07','09:37','Fictional protected school','ZZ','baseline','Fictional probe',true,'open'),
+ ('b7c72000-0000-4000-8000-000000000010',1,d,'09:07','09:37','Vista Elementary','ZZ','baseline','Fictional probe',true,'open'),
  ('b7c72000-0000-4000-8000-000000000011',2,d,'10:07','10:37','Fictional protected school','YY','baseline','Fictional probe',true,'open'),
  ('b7c72000-0000-4000-8000-000000000012',3,d,'11:07','11:37','Fictional protected school','XX','baseline','Fictional held probe',false,'hold');
  perform set_config('mr.fixture_token1',(select token from research_volunteer_private.available_slots() where slot_id='b7c72000-0000-4000-8000-000000000010'),true);
@@ -47,7 +47,8 @@ do $public$
 declare c jsonb:=public.research_volunteer_calendar();a text:=current_setting('mr.fixture_token1');b text:=current_setting('mr.fixture_token2');k uuid:='b7c72000-0000-4000-8000-000000000020';
 begin
  if c->>'open'<>'true' or not exists(select 1 from jsonb_array_elements(c->'slots') s where s->>'token'=a) then raise exception 'Open calendar missing fixture';end if;
- if exists(select 1 from jsonb_array_elements(c->'slots') s where (select count(*) from jsonb_object_keys(s))<>4 or not (s ?& array['token','date','start','end'])) then raise exception 'Calendar includes nonpublic fields';end if;
+ if exists(select 1 from jsonb_array_elements(c->'slots') s where (select count(*) from jsonb_object_keys(s))<>5 or not (s ?& array['token','date','start','end','school'])) then raise exception 'Calendar includes nonpublic fields';end if;
+ if not exists(select 1 from jsonb_array_elements(c->'slots') s where s->>'token'=a and s->>'school'='Vista Elementary') or not exists(select 1 from jsonb_array_elements(c->'slots') s where s->>'token'=b and s->>'school'='School to be confirmed') then raise exception 'School location allowlist failed';end if;
  if c::text like '%Fictional protected school%' or c::text like '%b7c72000%' or exists(select 1 from jsonb_array_elements(c->'slots') s where s->>'start'='11:07:00') then raise exception 'Private or held slot exposed';end if;
  begin perform public.research_admin_volunteer_list();raise exception 'Anonymous list access';exception when insufficient_privilege then null;end;
  begin perform public.research_volunteer_submit(gen_random_uuid(),'Fake volunteer','volunteer-fixture-2@example.invalid','masters',array[a],false,'');raise exception 'Missing consent accepted';exception when invalid_parameter_value then null;end;

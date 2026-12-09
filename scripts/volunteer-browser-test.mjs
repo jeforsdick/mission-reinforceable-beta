@@ -16,7 +16,7 @@ try{
 const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],submitted=[];
 page.on('pageerror',e=>errors.push(e.message));
 let opened=true,stale=false;
-const slots=[{token:'a'.repeat(32),date:'2027-01-05',start:'09:30:00',end:'10:00:00'},{token:'b'.repeat(32),date:'2027-02-02',start:'13:50:00',end:'14:20:00'}];
+const slots=[{token:'a'.repeat(32),date:'2027-01-05',start:'09:30:00',end:'10:00:00',school:'Lincoln Elementary'},{token:'b'.repeat(32),date:'2027-02-02',start:'13:50:00',end:'14:20:00',school:'Vista Elementary'}];
 await page.route('https://vyiwwwmcoahwkgiictmc.supabase.co/rest/v1/rpc/**',async route=>{
  const name=route.request().url().split('/').at(-1);
  if(name==='research_volunteer_calendar')return route.fulfill({json:{open:opened,slots:opened?(stale?slots.slice(1):slots):[]}});
@@ -25,9 +25,9 @@ await page.route('https://vyiwwwmcoahwkgiictmc.supabase.co/rest/v1/rpc/**',async
 });
 await page.goto(url+'/volunteer/');await page.getByText('2 tentative observation windows',{exact:false}).waitFor();
 await page.getByLabel('Full name').fill('Fictional student');await page.getByLabel('Email address').fill('student@example.invalid');await page.getByLabel('Current program').selectOption('masters');
-await page.getByRole('checkbox',{name:/Tuesday, Jan 5/}).check();
-await page.getByLabel('Month',{exact:true}).selectOption('2027-02');await page.getByRole('checkbox',{name:/Tuesday, Feb 2/}).check();
-await page.getByText('2 selected',{exact:true}).waitFor();
+await page.getByRole('checkbox',{name:/Tuesday, Jan 5.*Lincoln Elementary/}).check();
+await page.getByLabel('Month',{exact:true}).selectOption('2027-02');await page.getByRole('checkbox',{name:/Tuesday, Feb 2.*Vista Elementary/}).check();
+await page.getByText('2 selected',{exact:true}).waitFor();await page.locator('.slot-school').getByText('Vista Elementary',{exact:true}).waitFor();
 await page.getByLabel(/I agree that the research team/).check();
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Mobile horizontal overflow');
 await page.getByRole('button',{name:'Submit interest and availability'}).click();
@@ -37,7 +37,7 @@ assert.equal(await page.locator('#interest').isVisible(),false);
 opened=false;await page.reload();await page.getByText('Volunteer recruitment is not currently open.',{exact:false}).waitFor();assert.equal(await page.locator('#submit').isDisabled(),true);
 opened=true;await page.reload();await page.getByText('2 tentative observation windows',{exact:false}).waitFor();
 await page.getByLabel('Full name').fill('Fictional student');await page.getByLabel('Email address').fill('student@example.invalid');await page.getByLabel('Current program').selectOption('masters');
-await page.getByRole('checkbox',{name:/Tuesday, Jan 5/}).check();await page.getByLabel(/I agree that the research team/).check();stale=true;
+await page.getByRole('checkbox',{name:/Tuesday, Jan 5.*Lincoln Elementary/}).check();await page.getByLabel(/I agree that the research team/).check();stale=true;
 await page.getByRole('button',{name:'Submit interest and availability'}).click();
 await page.getByText('The calendar changed. Refresh and review your selections.').waitFor();await page.getByText('0 selected',{exact:true}).waitFor();
 assert.equal(await page.getByLabel('Full name').inputValue(),'Fictional student');
