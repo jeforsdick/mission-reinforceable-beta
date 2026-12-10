@@ -238,6 +238,18 @@ try{
  assert.equal(await p.evaluate(()=>window.__mrFixtureCalls.filter(x=>/record_preparation_event|record_checklist_status|record_measure|record_phase|start_intervention/.test(x.name)).length),0);
  console.log('Five dyad checklists: one-click check, uncheck, refresh persistence, and no official record mutations passed.');
  await nav(p,'calendar');await textHas(p,'#spring-planner-admin','Dyad 1');await textHas(p,'#spring-planner-admin','Fictional Academy');
+ await textHas(p,'#signup-overview-admin','Sign-up overview');
+ await textHas(p,'#signup-overview-admin','New volunteer requests');
+ await textHas(p,'#signup-overview-admin','Observations needing coverage (3)');
+ assert.equal(await p.locator('#signup-overview-admin .so-metric').filter({hasText:'Windows with availability'}).locator('.so-value').textContent(),'0 / 3');
+ await p.locator('#signup-overview-admin .so-gaps>summary').click();
+ await p.locator('#signup-overview-admin select').selectOption('ioa');
+ assert.equal(await p.locator('#signup-overview-admin .so-gap-row').count(),1);
+ await p.locator('#signup-overview-admin .so-gap-row').first().click();
+ await visible(p,'#spring-planner-admin dialog[open]');
+ await p.locator('#spring-planner-admin dialog [data-act="close"]').click();
+ await p.getByRole('button',{name:'Refresh sign-ups',exact:true}).click();
+ await textHas(p,'#signup-overview-admin','Availability by collector');
  await textHas(p,'#volunteer-recruitment-admin','Fictional interested volunteer');
  await p.locator('#volunteer-recruitment-admin details summary').click();
  await textHas(p,'#volunteer-recruitment-admin','volunteer@example.invalid');
@@ -252,6 +264,7 @@ try{
  await p.locator('#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]').click();
  await visible(p,'#spring-planner-admin dialog[open]');await p.locator('#spring-planner-admin dialog [data-act="close"]').click();
  await nav(p,'research-data');await textHas(p,'#rw-outcome-view','record needs review before plotting');
+ assert.equal(await p.locator('#signup-overview-admin').textContent(),'');
  assert.equal(await p.locator('#rw-outcome-view svg circle').count(),1);
  await p.locator('[data-rw-outcome="student"]').click();await textHas(p,'#rw-outcome-view','Student target behavior');
  assert.equal(await p.locator('#rw-outcome-view svg circle').count(),1);
@@ -267,7 +280,7 @@ try{
  await p.locator('#sign-out').click();await visible(p,'#login-view');assert.equal(await p.locator('#rw-analysis-package').textContent(),'');await ctx.close();
  console.log('Desktop admin: nine routes, phase-aware graphs, real ZIP download, sign-out cleanup passed.');
 
- const mobile=await pageFor('admin',{width:390,height:844});await mobile.page.goto(origin+'/research-admin/');await visible(mobile.page,'#rw-mobile-nav');await mobile.page.locator('#rw-mobile-nav').selectOption('participants');await textHas(mobile.page,'#rw-preparation-board','Dyad 5');await visible(mobile.page,'.dc-card[open] [data-dc-key="teacher_consent"]');await mobile.page.locator('#rw-mobile-nav').selectOption('calendar');await textHas(mobile.page,'#spring-planner-admin','Fictional Academy');await visible(mobile.page,'#spring-planner-admin .mrp-mobile-agenda');await unknown(mobile.page);await mobile.ctx.close();
+ const mobile=await pageFor('admin',{width:390,height:844});await mobile.page.goto(origin+'/research-admin/');await visible(mobile.page,'#rw-mobile-nav');await mobile.page.locator('#rw-mobile-nav').selectOption('participants');await textHas(mobile.page,'#rw-preparation-board','Dyad 5');await visible(mobile.page,'.dc-card[open] [data-dc-key="teacher_consent"]');await mobile.page.locator('#rw-mobile-nav').selectOption('calendar');await textHas(mobile.page,'#spring-planner-admin','Fictional Academy');await visible(mobile.page,'#spring-planner-admin .mrp-mobile-agenda');await textHas(mobile.page,'#signup-overview-admin','Sign-up overview');assert.equal(await mobile.page.locator('#signup-overview-admin').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);await unknown(mobile.page);await mobile.ctx.close();
  console.log('Mobile admin: page selector and calendar agenda passed.');
 
  const researcher=await pageFor('researcher');await researcher.page.goto(origin+'/observer/');await visible(researcher.page,'#portal-view');await textHas(researcher.page,'#spring-planner-observer','Reservations are disabled in preview.');
@@ -291,6 +304,10 @@ try{
  const scheduler=await pageFor('scheduler');const sp=scheduler.page;
  await sp.goto(origin+'/research-admin/#spring-planner-section');await visible(sp,'#home-view');
  await textHas(sp,'#spring-planner-admin','Fictional Academy');
+ await textHas(sp,'#signup-overview-admin','Fictional IOA observer');
+ assert.equal(await sp.locator('#signup-overview-admin .so-metric').filter({hasText:'Windows with availability'}).locator('.so-value').textContent(),'2 / 3');
+ assert.equal(await sp.locator('#signup-overview-admin .so-metric').filter({hasText:'Potential priority IOA'}).locator('.so-value').textContent(),'1 / 1');
+ assert.equal(await sp.locator('#signup-overview-admin .so-metric').filter({hasText:'Potential priority IOA'}).locator('.so-caption').textContent(),'1 with two qualified requesters');
  const firstEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[0].id+'"]';
  const secondEvent='#spring-planner-admin .mrp-day-events [data-id="'+slots[1].id+'"]';
  assert.equal(await sp.evaluate(()=>window.__mrFixtureCalls.filter(x=>x.name==='research_admin_link_spring_slot').length),0,'Availability must not create assignments');

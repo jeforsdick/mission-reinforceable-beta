@@ -25,4 +25,6 @@ jobs:
           echo "MR_PLAYWRIGHT_MODULE=$RUNNER_TEMP/mr-browser/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
           echo "MR_CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - name: Exercise actual researcher and observer browser pages using isolated fictional records
-        run: node scripts/research-browser-smoke.mjs
+        run: |
+          node --test research-admin/signup-overview.test.mjs
+          node scripts/research-browser-smoke.mjs
