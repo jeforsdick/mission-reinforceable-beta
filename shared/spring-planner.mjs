@@ -98,7 +98,7 @@ export function sameSchoolPair(rows,r){
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))>=5&&
  Math.max(mins(x.planned_start)-mins(r.planned_end),mins(r.planned_start)-mins(x.planned_end))<=30);
 }
-export async function mountSpringPlanner(root,client,{admin=false,researcherPreview=false,canSync=()=>true}={}){
+export async function mountSpringPlanner(root,client,{admin=false,researcherPreview=false,canSync=()=>true,onSnapshot=null}={}){
  if(!root||!client)return;
  if(root._mrPlannerAbort)root._mrPlannerAbort.abort();
  const controller=new AbortController(),token=Symbol('planner');root._mrPlanner=token;root._mrPlannerAbort=controller;
@@ -182,8 +182,10 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    if(!active())return;
    if(!mobileDay||monthStart(mobileDay)!==month)mobileDay=monthRows()[0]?.observation_date||monthGrid(month).find(d=>monthStart(d)===month)||month;
    render();
+   if(admin&&!researcherPreview&&canSync()&&typeof onSnapshot==='function'){try{onSnapshot({rows:rows.slice(),members:members.slice(),roster:roster.slice(),today:fieldworkToday()});}catch{}}
    if(linked&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent('mr-live-schedule-updated'));
   }catch(err){
+   if(active()&&admin&&!researcherPreview&&canSync()&&typeof onSnapshot==='function'){try{onSnapshot(null);}catch{}}
    if(active())root.innerHTML='<section class="mrp-shell"><h2>Observation calendar</h2><p role="alert">'+e(err.message||'Could not load calendar.')+'</p>'+btn('Try again','refresh')+'</section>';
   }finally{loading=false;}
  }
