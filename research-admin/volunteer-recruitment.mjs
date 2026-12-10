@@ -2,7 +2,7 @@
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const time=v=>{const [h,m]=String(v).split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM');};
 const date=v=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(v+'T12:00:00Z'));
-export function mountVolunteerRecruitment(root,client,canSync=()=>true,onImport=()=>{}){
+export function mountVolunteerRecruitment(root,client,canSync=()=>true,onImport=()=>{},onSnapshot=()=>{}){
  let busy=false,version=0,notice='';
  const call=async(name,args={})=>{const r=await client.rpc(name,args);if(r.error)throw new Error(r.error.message);return r.data;};
  const btn=(label,action)=>{const b=node('button',label,'quiet');b.type='button';b.addEventListener('click',action);return b;};
@@ -13,10 +13,11 @@ export function mountVolunteerRecruitment(root,client,canSync=()=>true,onImport=
  }
  async function load(){
  const seq=++version;if(!canSync())return;root.replaceChildren(node('p','Loading volunteer recruitment…'));
- let data;try{data=await call('research_admin_volunteer_list');}catch(e){if(canSync()&&seq===version)root.replaceChildren(node('p','Volunteer recruitment unavailable. Refresh the calendar.'));return;}
+ let data;try{data=await call('research_admin_volunteer_list');}catch(e){if(canSync()&&seq===version){root.replaceChildren(node('p','Volunteer recruitment unavailable. Refresh the calendar.'));onSnapshot(null);}return;}
  if(!canSync()||seq!==version)return;
+ onSnapshot(data);
  const head=node('div',undefined,'section-heading'),title=node('div');title.append(node('p','Volunteer recruitment','eyebrow'),node('h2','Public interest & availability'));head.append(title);
- const actions=node('div');actions.append(btn('Refresh',load),btn(data.open?'Close public recruitment':'Open public recruitment',()=>act('research_admin_volunteer_set_open',{p_open:!data.open},data.open?'Close the public form? Existing requests are retained.':'Open the public calendar with date/time windows only and accept volunteer contact information?')));head.append(actions);
+ const actions=node('div');actions.append(btn('Refresh',load),btn(data.open?'Close public recruitment':'Open public recruitment',()=>act('research_admin_volunteer_set_open',{p_open:!data.open},data.open?'Close the public form? Existing requests are retained.':'Open the public calendar with school names and tentative date/time windows and accept volunteer contact information?')));head.append(actions);
  const link=node('a','Open public volunteer page','dashboard-link');link.href='/volunteer/';link.target='_blank';link.rel='noopener noreferrer';
  root.replaceChildren(head,node('p',data.open?'Public recruitment is open.':'Public recruitment is closed.'),link,node('p','Review interest privately. Contact and authorize volunteers, provision their matching observer account, and enable planning access before transferring their availability. Transfer never assigns a role or grants collection clearance.'));
  if(notice){const status=node('p',notice,'message');status.setAttribute('role','status');root.append(status);}
@@ -36,5 +37,5 @@ export function mountVolunteerRecruitment(root,client,canSync=()=>true,onImport=
  transfer.disabled=!(match?.planning_enabled&&current>0);info.append(transfer,btn('Close request',()=>act('research_admin_volunteer_review',{p_request:r.id,p_action:'closed'},'Close this request without transferring availability?')));
  }box.append(info);root.append(box);
  }
- }load();
+ }load();return {refresh:load};
 }
