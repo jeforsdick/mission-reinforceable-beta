@@ -1,6 +1,6 @@
 'use strict';
 
-const { authorize, json, methodGuard, normalizeEmail, supabaseFetch, UUID_PATTERN } = require('../api/research-admin-server');
+const { authorize, json, methodGuard, normalizeEmail, supabaseFetch, UUID_PATTERN } = require('./research-admin-server');
 const { configuration, formatAccountSetupEmail, formatGameLoginEmail } = require('./game-login-email');
 const { passwordSetupLandingLink } = require('./password-setup-link');
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require=createRequire(import.meta.url);
-const server=require('./research-admin-server');
+const server=require('../server/research-admin-server');
 
 test('communication readiness fails closed and never exposes sender configuration',async()=>{
   const original=global.fetch; delete process.env.TEACHER_REMINDER_SYSTEM_ENABLED;delete process.env.WEEKLY_TEACHER_CHECKIN_QUALTRICS_URL;

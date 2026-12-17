@@ -1,6 +1,6 @@
 'use strict';
 
-const { authorize, json, supabaseFetch, UUID_PATTERN } = require('./research-admin-server');
+const { authorize, json, supabaseFetch, UUID_PATTERN } = require('../server/research-admin-server');
 const { configuration } = require('../server/game-login-email');
 const sendGameLogin = require('../server/research-admin-send-game-login');
 const sendOrientation = require('../server/research-admin-send-orientation');

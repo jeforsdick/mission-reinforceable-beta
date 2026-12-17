@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const {supabaseFetch}=require('../api/research-admin-server');
+const {supabaseFetch}=require('./research-admin-server');
 const {SENDER}=require('./mission-reminder-email');
 const {currentStudyWeek,loadParticipantWeeklySummary}=require('./weekly-recap-service');
 const RECIPIENT='jess.olson@utah.edu';

@@ -1,0 +1,33 @@
+/* Dedicated coach entry: shared game presentation, without participant controls. */
+[hidden] { display: none !important; }
+.coach-review-guide {
+  color: #fff3cf;
+  padding: 1.2rem 1.4rem;
+}
+.coach-review-guide p { font: 600 17px/1.5 Arial, sans-serif; margin: 1rem 0; }
+.coach-review-guide .coach-review-notice { font-size: 15px; }
+.coach-review-guide .coach-review-expiry { font-size: 13px; }
+.coach-review-results-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.coach-review-results-actions button { max-width: 100%; }
+.coach-review-app .bottom-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.coach-review-app .home-tagline { font-size: clamp(20px, 2.2vw, 34px); }
+.coach-review-app .home-subtitle { max-width: 75ch; margin-inline: auto; }
+.loading-card h1 { color: #fff3cf; font: 800 26px/1.2 Arial, sans-serif; }
+.loading-card p { max-width: 45ch; margin-inline: auto; }
+@media (min-width: 701px) {
+  .coach-review-app .title-logo { width: min(1300px, 89vw); }
+  .coach-review-app .home-panel { margin-top: -95px; }
+}
+@media (max-width: 700px) {
+  .coach-review-guide { padding: .7rem 1rem; }
+  .coach-review-guide p { font-size: 15px; }
+  .coach-review-results-actions { flex-direction: row; flex-wrap: wrap; padding: .75rem; }
+}

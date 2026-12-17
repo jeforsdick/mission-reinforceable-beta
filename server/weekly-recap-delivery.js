@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { supabaseFetch } = require('../api/research-admin-server');
+const { supabaseFetch } = require('./research-admin-server');
 const weeklyCheckin = require('../server/weekly-checkin-service');
 const { denverDate, loadParticipantWeeklySummary } = require('../server/weekly-recap-service');
 const { buildWeeklyRecapEmail } = require('../server/weekly-recap-email');
