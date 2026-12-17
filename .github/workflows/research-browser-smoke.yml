@@ -28,3 +28,5 @@ jobs:
         run: |
           node --test research-admin/signup-overview.test.mjs
           node scripts/research-browser-smoke.mjs
+      - name: Keep long mission briefings readable at desktop, mobile, and short window sizes
+        run: node scripts/briefing-layout-browser-test.mjs

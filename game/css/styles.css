@@ -831,7 +831,7 @@ code { background: rgba(0,0,0,.28); padding: 2px 5px; border-radius: 4px; }
 
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble h2,
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble > p {
-  transform: translateY(62px);
+  transform: none;
 }
 
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble p {
@@ -2647,7 +2647,9 @@ body.qa-preview { padding-top: 4.25rem; }
 
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble {
   padding-top: 70px;
-  padding-bottom: 118px;
+  padding-bottom: 54px;
+  min-height: 0;
+  justify-content: flex-start;
 }
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble h2 {
   flex: 0 0 auto;
@@ -2659,12 +2661,49 @@ body.qa-preview { padding-top: 4.25rem; }
   max-height: none;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: break-word;
   padding-right: 8px;
   margin-bottom: 0;
   font: 900 clamp(15px, 1.1vw, 19px)/1.35 var(--mono);
 }
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble .green-btn {
-  bottom: 54px;
+  /* Reserve real layout space for the button, including on desktop. */
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  flex: 0 0 auto;
+  align-self: center;
+  max-width: 100%;
+  margin: 16px auto 0;
+}
+.wizard-modal[data-mode="briefing"] #wizard-modal-text:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* A wide, short window needs less decorative padding, not clipped directions. */
+@media (min-width: 701px) and (max-height: 560px) {
+  .wizard-modal[data-mode="briefing"] .wizard-modal-card {
+    height: calc(100dvh - 24px);
+  }
+  .wizard-modal[data-mode="briefing"] .wizard-modal-bubble {
+    height: 100%;
+    padding: 48px 52px 24px 64px;
+  }
+  .wizard-modal[data-mode="briefing"] .wizard-modal-bubble h2 {
+    font-size: 22px;
+    margin-bottom: 10px;
+  }
+  .wizard-modal[data-mode="briefing"] .wizard-modal-bubble .green-btn {
+    height: 50px;
+    margin-top: 12px;
+  }
+  .wizard-modal[data-mode="briefing"] .wizard-modal-exit {
+    top: 10px;
+    right: 24px;
+  }
 }
 
 @media (max-width: 700px) {
