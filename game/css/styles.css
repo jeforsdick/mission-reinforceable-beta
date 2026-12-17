@@ -2646,7 +2646,8 @@ body.qa-preview { padding-top: 4.25rem; }
 .wizard-modal-exit[hidden] { display: none !important; }
 
 .wizard-modal[data-mode="briefing"] .wizard-modal-bubble {
-  padding-top: 70px;
+  /* Keep the heading below the speech-bubble artwork's upper border. */
+  padding-top: 98px;
   padding-bottom: 54px;
   min-height: 0;
   justify-content: flex-start;
@@ -2690,7 +2691,7 @@ body.qa-preview { padding-top: 4.25rem; }
   }
   .wizard-modal[data-mode="briefing"] .wizard-modal-bubble {
     height: 100%;
-    padding: 48px 52px 24px 64px;
+    padding: clamp(58px, 18dvh, 98px) 52px max(24px, calc(27dvh - 60px)) 64px;
   }
   .wizard-modal[data-mode="briefing"] .wizard-modal-bubble h2 {
     font-size: 22px;
