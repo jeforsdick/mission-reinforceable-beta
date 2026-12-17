@@ -37,23 +37,6 @@ try {
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.setContent(html);
-      const whiteInterior = await page.evaluate(async src => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(image, 0, 0);
-        const pixels = ctx.getImageData(Math.floor(image.width / 2), 0, 1, image.height).data;
-        const rows = [];
-        for (let y = 0; y < image.height; y++) {
-          const i = y * 4;
-          if (pixels[i] > 235 && pixels[i + 1] > 235 && pixels[i + 2] > 235 && pixels[i + 3] > 240) rows.push(y);
-        }
-        return { top: rows[0] / image.height, bottom: (rows.at(-1) + 1) / image.height };
-      }, bubbleImage);
       await page.evaluate(text => {
         const modal = document.getElementById('wizard-modal');
         modal.dataset.mode = 'briefing';
@@ -81,6 +64,34 @@ try {
       }
       assert.ok(bounds.heading.bottom <= bounds.text.top + 1, `${label}: heading must not overlap text`);
       if (width > 700) {
+        const whiteInterior = await page.evaluate(async src => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const bubble = document.querySelector('.wizard-modal-bubble').getBoundingClientRect();
+          const heading = document.getElementById('wizard-modal-title').getBoundingClientRect();
+          const text = document.getElementById('wizard-modal-text').getBoundingClientRect();
+          // Sample the entire rendered text width, including the stepped corners.
+          const left = Math.floor((Math.min(heading.left, text.left) - bubble.left) / bubble.width * image.width);
+          const right = Math.ceil((Math.max(heading.right, text.right) - bubble.left) / bubble.width * image.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0);
+          const span = right - left;
+          const pixels = ctx.getImageData(left, 0, span, image.height).data;
+          const rows = [];
+          for (let y = 0; y < image.height; y++) {
+            let light = true;
+            for (let x = 0; x < span; x++) {
+              const i = (y * span + x) * 4;
+              if (pixels[i] <= 235 || pixels[i + 1] <= 235 || pixels[i + 2] <= 235 || pixels[i + 3] <= 240) { light = false; break; }
+            }
+            if (light) rows.push(y);
+          }
+          return { top: rows[0] / image.height, bottom: (rows.at(-1) + 1) / image.height };
+        }, bubbleImage);
         const whiteTop = bounds.bubble.top + bounds.bubble.height * whiteInterior.top;
         const whiteBottom = bounds.bubble.top + bounds.bubble.height * whiteInterior.bottom;
         assert.ok(bounds.heading.top >= whiteTop + 4, `${label}: dark heading must sit on the artwork's white interior`);
