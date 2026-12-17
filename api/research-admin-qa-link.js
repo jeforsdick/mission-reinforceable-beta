@@ -1,5 +1,5 @@
 'use strict';
-const server = require('./research-admin-server');
+const server = require('../server/research-admin-server');
 const { httpsUrl } = require('../server/game-login-email');
 async function handler(request, response) {
   if (server.methodGuard(request, response)) return;

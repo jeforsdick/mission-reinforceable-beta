@@ -1,5 +1,5 @@
 'use strict';
-const server = require('./research-admin-server');
+const server = require('../server/research-admin-server');
 const { issueStatusUrls, dateParts, TIMEZONE, REASONS } = require('../server/study-day-status-service');
 const weekly = require('../server/weekly-checkin-service');
 const {loadParticipantPeriodSummary}=require('../server/weekly-recap-service');

@@ -1,7 +1,7 @@
 'use strict';
 const { recordToken } = require('../server/study-day-status-service');
 const { hashToken } = require('../server/weekly-checkin-service');
-const server = require('./research-admin-server');
+const server = require('../server/research-admin-server');
 module.exports = async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'POST') {

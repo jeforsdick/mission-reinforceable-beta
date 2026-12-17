@@ -2,7 +2,7 @@
 
 // QA-only mail delivery: same teacher-facing templates and normal cron cadence,
 // separate opt-in, events and weekly data from all dissertation participants.
-const { supabaseFetch } = require('../api/research-admin-server');
+const { supabaseFetch } = require('./research-admin-server');
 const { authorized } = require('./teacher-reminder-service');
 const { isEligibleStudyDay } = require('./granite-study-calendar');
 const { buildMissionReminderEmail } = require('./mission-reminder-email');

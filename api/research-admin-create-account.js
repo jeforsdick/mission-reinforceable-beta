@@ -1,5 +1,5 @@
 'use strict';
-const server = require('./research-admin-server');
+const server = require('../server/research-admin-server');
 const { configuration, formatAccountSetupEmail, formatCoachAccountSetupEmail } = require('../server/game-login-email');
 const { passwordSetupLandingLink } = require('../server/password-setup-link');
 

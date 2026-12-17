@@ -1,4 +1,4 @@
-import server from '../api/research-admin-server.js';
+import server from './research-admin-server.js';
 import { createReviewService, ReviewError, RESPONSE_HEADERS } from './coach-review-core.mjs';
 
 export { RESPONSE_HEADERS };

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createRepository, handlePublic, handleAdmin } from './coach-review-service.mjs';
-import { ReviewError } from './coach-review-core.mjs';
+import { ReviewError, digest } from './coach-review-core.mjs';
+
+const require = createRequire(import.meta.url);
+const coachReviewHandler = require('../api/coach-review.js');
 
 const scope = {
   caseId: '11111111-1111-4111-8111-111111111111',
@@ -146,4 +150,83 @@ test('public entry has no participant authorization, teacher magic link or study
   const source = readFileSync(new URL('../api/coach-review.js', import.meta.url), 'utf8');
   assert(!/generate_link|teacher-game|study_event|telemetry|auth\/v1/.test(source));
   assert.match(source, /handlePublic/);
+});
+
+test('combined deployed handler serves token reads without a user session', async () => {
+  const previousFetch = global.fetch;
+  const keys = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const previousEnv = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.SUPABASE_URL = 'https://fictional-db.example';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'fictional-service-key';
+  const calls = [];
+  const snapshot = { fixture: 'Fictional frozen review response' };
+  const row = { id: scope.caseId, snapshot, snapshot_hash: digest(snapshot), created_at: new Date(Date.now() - 60000).toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString(), revoked_at: null };
+  global.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => row };
+  };
+  try {
+    const res = response();
+    await coachReviewHandler({ method: 'POST', headers: {}, body: { token: 'x'.repeat(43) } }, res);
+    assert.equal(res.code, 200);
+    assert.deepEqual(res.body.snapshot, snapshot);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://fictional-db.example/rest/v1/rpc/coach_review_read');
+    assert.deepEqual(Object.keys(JSON.parse(calls[0].options.body)), ['submitted_token_hash']);
+  } finally {
+    global.fetch = previousFetch;
+    for (const key of keys) if (previousEnv[key] === undefined) delete process.env[key]; else process.env[key] = previousEnv[key];
+  }
+});
+
+test('combined deployed handler still requires admin authorization for every management action', async () => {
+  for (const body of [
+    { action: 'prepare', scope },
+    { action: 'issue', scope, snapshotHash: 'a'.repeat(64), sharingConfirmed: true },
+    { action: 'revoke', id: scope.caseId },
+    { action: 'list', caseId: scope.caseId }
+  ]) {
+    const res = response();
+    await coachReviewHandler({ method: 'POST', headers: {}, body }, res);
+    assert.equal(res.code, 401);
+    assert.deepEqual(res.body, { error: 'admin_required' });
+  }
+});
+
+test('combined deployed handler rejects teachers and permits an active admin list only after profile verification', async () => {
+  const previousFetch = global.fetch;
+  const keys = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const previousEnv = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.SUPABASE_URL = 'https://fictional-db.example';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'fictional-service-key';
+  try {
+    for (const role of ['teacher', 'research_admin']) {
+      const calls = [];
+      global.fetch = async url => {
+        calls.push(String(url));
+        if (String(url).endsWith('/auth/v1/user')) return { ok: true, json: async () => ({ id: scope.caseId }) };
+        if (String(url).includes('/profiles?')) return { ok: true, json: async () => [{ id: scope.caseId, active: true, role }] };
+        return { ok: true, json: async () => [] };
+      };
+      const res = response();
+      await coachReviewHandler({ method: 'POST', headers: { authorization: 'Bearer fictional' }, body: { action: 'list', caseId: scope.caseId } }, res);
+      assert.equal(res.code, role === 'teacher' ? 403 : 200);
+      assert.equal(calls.length, role === 'teacher' ? 2 : 3);
+      if (role === 'research_admin') {
+        assert.deepEqual(res.body, { reviews: [] });
+        assert(calls[2].endsWith('/rest/v1/rpc/coach_review_list'));
+      }
+    }
+  } finally {
+    global.fetch = previousFetch;
+    for (const key of keys) if (previousEnv[key] === undefined) delete process.env[key]; else process.env[key] = previousEnv[key];
+  }
+});
+
+test('deployment keeps the database helper outside the twelve API handlers', () => {
+  const helper = require('./research-admin-server.js');
+  assert.equal(typeof helper.authorize, 'function');
+  assert.equal(typeof helper.supabaseFetch, 'function');
+  assert.throws(() => readFileSync(new URL('../api/research-admin-server.js', import.meta.url)), { code: 'ENOENT' });
+  assert.throws(() => readFileSync(new URL('../api/research-admin-coach-review.js', import.meta.url)), { code: 'ENOENT' });
 });

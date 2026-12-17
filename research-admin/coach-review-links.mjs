@@ -40,9 +40,9 @@ if (typeof document !== 'undefined') {
     if (!state || state !== mountedState) throw new Error('Sign in to Research Admin to manage coach links.');
     const {data:{session},error} = await state.client.auth.getSession();
     if (error || !session) throw new Error('Sign in to Research Admin to manage coach links.');
-    const response = await fetch('/api/research-admin-coach-review', {method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify(body)});
+    const response = await fetch('/api/coach-review', {method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify(body)});
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Coach links could not be updated.');
+    if (!response.ok) throw new Error(({review_changed:'The saved game changed. Review the latest version before creating a link.',admin_required:'Sign in to Research Admin to manage coach links.',source_unavailable:'Save the first mission, briefing, and Resource Map before creating a link.'})[result.error] || 'Coach links could not be updated. Please try again.');
     return result;
   }
   function setMessage(message) { const output=root?.querySelector('[data-coach-status]'); if(output)output.textContent=message; }

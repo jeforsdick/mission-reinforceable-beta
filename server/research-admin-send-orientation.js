@@ -2,7 +2,7 @@
 
 // A separate, optional onboarding message. Sending does not create accounts,
 // activate gameplay, advance study phase, or enable reminders.
-const { authorize, json, methodGuard, normalizeEmail, supabaseFetch, UUID_PATTERN } = require('../api/research-admin-server');
+const { authorize, json, methodGuard, normalizeEmail, supabaseFetch, UUID_PATTERN } = require('./research-admin-server');
 const { configuration, formatOrientationEmail } = require('./game-login-email');
 
 async function rows(path) {
