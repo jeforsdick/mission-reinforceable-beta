@@ -158,7 +158,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
     if(!Array.isArray(a.data?.availability)||!Array.isArray(a.data?.plans)||!Array.isArray(a.data?.researcher_ids))throw Error('Availability review unavailable');
     researcherIds=a.data.researcher_ids;
     const rolePlans=new Map(a.data.plans.map(p=>[p.slot_id,p]));
-    rows=rows.map(r=>({...r,disruption:byPlan.get(r.id)||null,availability:a.data.availability.filter(v=>v.slot_id===r.id),role_plan:rolePlans.get(r.id)||null}));
+    rows=rows.map(r=>({...r,disruption:byPlan.get(r.id)||null,provisional:(a.data.provisional||[]).filter(v=>v.slot_id===r.id),availability:a.data.availability.filter(v=>v.slot_id===r.id),role_plan:rolePlans.get(r.id)||null}));
     allRows=allRows.map(r=>rows.find(x=>x.id===r.id)||r);
    }
  }
