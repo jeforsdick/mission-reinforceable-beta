@@ -242,6 +242,10 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   const count=slots.filter(r=>available(r)).length;
   const priorityCount=slots.filter(r=>r.ioa_target&&available(r)).length;
   const own=rows.filter(r=>['requested','approved'].includes(state(r))).length;
+  const signupMonths=months.filter((m,i)=>i<3||m===month||rows.some(r=>r.status!=='cancelled'&&monthStart(r.observation_date)===m));
+  const monthButtons='<p style="margin:12px 0 8px"><strong>Observers needed January through March 2027.</strong> Select each month to see dates.</p>'+
+   '<div role="group" aria-label="Observation months" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,80px),1fr));gap:6px;margin-bottom:12px">'+
+   signupMonths.map(m=>btn(e(monthName(m).split(' ')[0]),'signup-month','data-month="'+m+'" aria-pressed="'+(m===month)+'" style="min-width:0;padding:10px 2px;min-height:44px"',m!==month)).join('')+'</div>';
   const monthSelect=months.map(m=>opt(m,monthName(m),month)).join('');
   const dayRows=byDate.get(mobileDay)||[];
   root.innerHTML='<section class="mrp-shell mrp-calendar-shell" aria-label="Spring observation calendar">'+
@@ -249,7 +253,8 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    (researcherPreview?'<a class="mrp-button mrp-outline" href="/research-admin/#spring-planner-section">Manage calendar</a>':admin?btn(preview?'Back to admin':'Preview observer view','preview','',true):btn(mine?'Show all slots':'My sign-ups ('+own+')','mine','aria-pressed="'+mine+'"',true))+btn('Refresh','refresh','aria-label="Refresh calendar"',true)+'</div></div>'+
    (preview?'<div class="mrp-notice">Researcher preview: drafts and held slots included. Observers see published slots only.</div>':'')+
    fieldworkQueue()+
-   '<div class="mrp-calendar-toolbar"><div class="mrp-month-control">'+btn('‹','prev','aria-label="Previous month" '+(month===FIRST_MONTH?'disabled':''),true)+'<select aria-label="Choose month" data-filter="month">'+monthSelect+'</select>'+btn('›','next','aria-label="Next month" '+(month===LAST_MONTH?'disabled':''),true)+'</div>'+
+   (adminView()?'':monthButtons)+'<div class="mrp-calendar-toolbar">'+
+   (adminView()?'<div class="mrp-month-control">'+btn('‹','prev','aria-label="Previous month" '+(month===FIRST_MONTH?'disabled':''),true)+'<select aria-label="Choose month" data-filter="month">'+monthSelect+'</select>'+btn('›','next','aria-label="Next month" '+(month===LAST_MONTH?'disabled':''),true)+'</div>':'')+
    '<div class="mrp-filter-group"><select aria-label="Filter by school" data-filter="school">'+opt('','All schools',school)+schoolNames.map(s=>opt(s,s,school)).join('')+'</select><label class="mrp-check"><input type="checkbox" data-filter="priority" '+(priority?'checked':'')+'> Priority IOA only</label></div></div>'+
    '<div class="mrp-calendar-sub"><div class="mrp-legend" aria-label="Study phase colors"><span><i class="mrp-legend-dot mrp-legend-baseline"></i>Baseline</span><span><i class="mrp-legend-dot mrp-legend-intervention"></i>Intervention</span><span><i class="mrp-legend-dot mrp-legend-maintenance"></i>Maintenance</span><span><i class="mrp-legend-dot mrp-legend-priority"></i>Priority IOA (label and outline)</span></div>'+
    '<span class="mrp-calendar-count">'+slots.length+' observations'+(!adminView()?' · '+count+' available · '+priorityCount+' priority IOA available':'')+'</span></div>'+
@@ -387,6 +392,11 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(!active()||busy||loading)return;
   const b=event.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,id=b.dataset.id;
+  if(a==='signup-month'&&months.includes(b.dataset.month)){
+   setMonth(b.dataset.month);
+   root.querySelector('[data-act="signup-month"][aria-pressed="true"]')?.focus({preventScroll:true});
+   return;
+  }
   if(a==='prev'||a==='next'){setMonth(shiftMonth(month,a==='prev'?-1:1));return;}
   if(a==='day'){mobileDay=b.dataset.value;render();return;}
   if(a==='refresh'){message='';reload();return;}
