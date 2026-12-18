@@ -1,5 +1,5 @@
 import { mountDeliveryReviewer } from '/shared/delivery-reliability.mjs?v=20261205-copy2';
-import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261205-day1";
+import { mountSpringPlanner } from "/shared/spring-planner.mjs?v=20261218-months";
 import { REAL_SESSION, calculateFidelity, calculateStudentBehavior, formatClock } from "/observe/observation-model.mjs";
 import { editReviewOpportunity } from "/observe/review-resolution.mjs";
 
