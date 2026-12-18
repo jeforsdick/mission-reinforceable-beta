@@ -124,6 +124,13 @@ async function insertTrainingRecord(table, payload) {
   const client = getTrainingDb();
   const { error } = await client.from(table).insert(payload);
   if (error && error.code !== "23505") throw error;
+  if (!error && SOURCE_ENVIRONMENT==="production") {
+    void client.auth.getSession().then(({data})=>{
+      if(data.session?.access_token) return fetch('/api/teacher-reminder-smoke-test?action=observer-training-alerts',{
+        method:'POST',keepalive:true,headers:{Authorization:'Bearer '+data.session.access_token}
+      });
+    }).catch(()=>{}); // Scheduled delivery also checks pending submissions.
+  }
 }
 
 async function syncCachedAttempts() {
