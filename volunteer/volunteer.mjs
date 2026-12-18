@@ -12,7 +12,23 @@ async function rpc(name,args={}){
  if(!r.ok){let msg='Unable to connect. Please try again or contact Jess.';try{const e=await r.json();if(e.code==='22023')msg='Please check the form and selected times.';if(e.code==='55000')msg=e.message;}catch{}throw new Error(msg);}
  return r.json();
 }
-function count(){ $('selected-count').textContent=chosen.size+' selected'; }
+const nav=el('div');
+nav.setAttribute('role','group');
+nav.setAttribute('aria-label','Observation months');
+nav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,84px),1fr));gap:6px;width:100%';
+$('month').hidden=true;
+document.querySelector('label[for="month"]').hidden=true;
+$('month').before(nav);
+function count(){
+ for(const btn of nav.children){
+  const m=btn.value, active=m===$('month').value;
+  btn.setAttribute('aria-pressed',String(active));
+  btn.style.background=active?'#442774':'white';
+  btn.style.color=active?'white':'#442774';
+  btn.disabled=pending;
+  btn.lastChild.textContent=rows.filter(r=>r.date.startsWith(m)&&chosen.has(r.token)).length+' selected';
+ }
+ $('selected-count').textContent=chosen.size+' selected'; }
 function render(){
  const root=$('calendar');root.replaceChildren();count();if(!opened)return;
  const m=$('month').value;if(!m)return;
@@ -32,8 +48,17 @@ async function load(){
  const current=new Set(rows.map(x=>x.token));for(const token of chosen)if(!current.has(token))chosen.delete(token);
  const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].sort(),previous=$('month').value;$('month').replaceChildren();
  for(const m of months){const option=el('option','',monthLabel(m));option.value=m;$('month').append(option);}
+ nav.replaceChildren();
+ for(const m of months){
+  const btn=el('button');
+  btn.type='button';btn.value=m;
+  btn.style.cssText='padding:12px 2px;border-radius:10px;border:2px solid #442774;font-size:14px';
+  btn.append(el('strong','',monthLabel(m).split(' ')[0]),el('div'));
+  btn.addEventListener('click',()=>{$('month').value=m;render();});
+  nav.append(btn);
+ }
  if(months.includes(previous))$('month').value=previous;
- $('calendar-controls').hidden=!opened||!months.length;$('calendar-message').textContent=opened?(rows.length?rows.length+' tentative observation windows · select times across months.':'No observation windows are currently available. You can still express interest.'):'Volunteer recruitment is not currently open. Contact Jess if you have questions.';
+ $('calendar-controls').hidden=!opened||!months.length;$('calendar-message').textContent=opened?(rows.length?'We need observers '+(months.length>1?'from '+monthLabel(months[0])+' through '+monthLabel(months.at(-1)):'in '+monthLabel(months[0]))+'. Choose each month below to see dates. Your selections carry over as you switch months.':'No observation windows are currently available. You can still express interest.'):'Volunteer recruitment is not currently open. Contact Jess if you have questions.';
  render();submit.disabled=!opened;
  }catch(e){$('calendar-message').textContent='The calendar is temporarily unavailable. Please refresh or contact Jess.';$('calendar-controls').hidden=true;$('calendar').replaceChildren();}
 }
