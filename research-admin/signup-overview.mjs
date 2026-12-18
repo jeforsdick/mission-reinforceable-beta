@@ -18,9 +18,15 @@ export function summarizeSignups({rows=[],members=[],roster=[],today}={}){
  const get=id=>{if(!people.has(id))people.set(id,{id,name:'Unavailable observer account',enabled:false,windows:[],qualified:0,priority:0,reviewed:0,official:0});return people.get(id);};
  const items=open.map(r=>{
   const requests=uniqueRequests(r),qualified=[...requests.values()].filter(Boolean).length;
+  const pending=new Set();
+  for(const {observer_id:id} of r.provisional||[]){
+   if(enabled.has(id)&&people.has(id)&&!requests.has(id)&&!(r.availability||[]).some(v=>v.observer_id===id)){
+    pending.add(id);requests.set(id,false);
+   }
+  }
   const n=requests.size,reviewed=primaryReviewed(r),paired=pairReviewed(r);
   for(const [id,eligible] of requests){
-   const p=get(id);p.windows.push({slot:r,eligible});if(eligible)p.qualified++;if(r.ioa_target)p.priority++;
+   const p=get(id);p.windows.push({slot:r,eligible,provisional:pending.has(id)});if(eligible)p.qualified++;if(r.ioa_target)p.priority++;
   }
   if(reviewed)get(r.role_plan.primary_id).reviewed++;
   if(paired)get(r.role_plan.secondary_id).reviewed++;
@@ -60,7 +66,7 @@ export function renderSignupOverview(root,{plan,volunteers,refresh,openSlot,open
  const metrics=el('div','so-metrics');
  if(plan){
  metrics.append(metric('Open observation windows',String(plan.open),plan.held+' held · '+plan.drafts+' draft, excluded'),
- metric('Windows with availability',fraction(plan.requested,plan.open),plan.requests+' selections · '+plan.respondents+' collectors responded'),
+ metric('Windows with potential availability',fraction(plan.requested,plan.open),plan.requests+' selections · '+plan.respondents+' collectors responded'),
  metric('Potential priority IOA',fraction(plan.potentialPairs,plan.priority),plan.qualifiedPairs+' with two qualified requesters'),
  metric('No requests or primary plan',String(plan.noInterest),'Open windows needing an initial collector'));
  }else metrics.append(metric('Regular collectors','—',plan===null?'Availability could not be loaded. Refresh to retry.':'Loading calendar…'));
@@ -69,19 +75,19 @@ export function renderSignupOverview(root,{plan,volunteers,refresh,openSlot,open
  }else metrics.append(metric('New volunteer requests','—',volunteers===null?'Volunteer requests could not be loaded.':'Loading volunteer requests…'));
  root.append(metrics);
  const volunteerLine=el('div','so-status');
- volunteerLine.append(el('span','',volunteers?(volunteers.open?'Public recruitment open':'Public recruitment closed')+' · Untransferred volunteer selections are not included in regular collector coverage.':'Volunteer status is separate from regular availability.'),button('Review volunteers',openVolunteers));
+ volunteerLine.append(el('span','',volunteers?(volunteers.open?'Public recruitment open':'Public recruitment closed')+' · Matching volunteer selections count toward potential coverage only. Verify email and transfer selections before assigning roles.':'Volunteer status is separate from regular availability.'),button('Review volunteers',openVolunteers));
  root.append(volunteerLine);
  if(!plan)return;
- root.append(el('p','so-note',plan.enabled+' active linked accounts with planning access · '+plan.reviewed+' reviewed primary plans ('+plan.reviewedPairs+' reviewed IOA pairs) · '+plan.official+' upcoming official primary assignments. Potential IOA counts distinct requests for the same priority slot, not confirmed pairs, scheduling feasibility or actual IOA.'));
+ root.append(el('p','so-note',plan.enabled+' active linked accounts with planning access · '+plan.reviewed+' reviewed primary plans ('+plan.reviewedPairs+' reviewed IOA pairs) · '+plan.official+' upcoming official primary assignments. Potential IOA counts distinct people interested in the same priority slot. Provisional selections are excluded from qualified totals and assignments.'));
  const team=el('section','so-section');team.append(el('h3','','Availability by collector'));
  if(!plan.collectors.length)team.append(el('p','so-note','No collectors with access, availability, or upcoming roles.'));
  else{
   for(const p of plan.collectors){
    const row=el('details','so-person'),summary=el('summary','so-person-head'),who=el('span','so-person-name');
    who.append(el('strong','',p.name),el('small','',p.enabled?'Planning access enabled':'Planning access disabled / unavailable'));
-   const counts=el('span','so-person-counts');counts.append(el('strong','',p.windows.length+' selected'),el('small','',p.qualified+' qualified · '+p.priority+' priority IOA'),el('small','',p.reviewed+' reviewed roles · '+p.official+' official roles'));
+   const counts=el('span','so-person-counts');counts.append(el('strong','',p.windows.length+' selected'+(p.windows.some(w=>w.provisional)?' · '+p.windows.filter(w=>w.provisional).length+' provisional':'')),el('small','',p.qualified+' qualified · '+p.priority+' priority IOA'),el('small','',p.reviewed+' reviewed roles · '+p.official+' official roles'));
    summary.append(who,counts);row.append(summary);
-   if(p.windows.length){const list=el('div','so-person-windows');for(const w of p.windows){const b=button(windowLabel(w.slot)+(w.eligible?' · Qualified':' · Training/access pending'),()=>openSlot(w.slot.id),'so-window');list.append(b);}row.append(list);}
+   if(p.windows.length){const list=el('div','so-person-windows');for(const w of p.windows){const b=button(windowLabel(w.slot)+(w.provisional?' · Provisional':w.eligible?' · Qualified':' · Training/access pending'),()=>openSlot(w.slot.id),'so-window');list.append(b);}row.append(list);}
    else row.append(el('p','so-note so-empty','No availability submitted for upcoming open windows.'));
    team.append(row);
   }
