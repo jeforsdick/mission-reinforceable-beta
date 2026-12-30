@@ -1,6 +1,6 @@
 'use strict';
 const { randomInt, randomBytes, createHash } = require('node:crypto');
-const { supabaseFetch } = require('../server/research-admin-server');
+const { supabaseFetch } = require('./research-admin-server');
 const hash = value => createHash('sha256').update(value).digest('hex');
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','private, no-store');

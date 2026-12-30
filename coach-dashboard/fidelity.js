@@ -6,7 +6,7 @@ const admin=location.pathname.startsWith('/research-admin/');
 const fail=msg=>{error.textContent=msg;error.scrollIntoView({block:'center'})};
 function show(html){error.textContent='';app.innerHTML=html;window.scrollTo(0,0)}
 async function call(action,extra={}){
- const r=await fetch('/api/fidelity-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
+ const r=await fetch('/api/coach-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'observer-checklist',action,token,...extra})});
  if(r.status===401)throw Error(action==='verify'?'Check your code or request a new one.':'Your session expired. Sign in again to continue.');
  if(r.status===409)throw Error('Check your answers. If the checklist changed, reopen it before submitting.');
  if(!r.ok)throw Error('Review unavailable. Please try again or contact Jess.');
