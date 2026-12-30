@@ -96,7 +96,7 @@ function canStartSlot(slot) {
   return slot.secondary_observer_id===observerId;
 }
 // Official assignments only; availability and provisional role plans stay in the sign-up calendar.
-let assignedSlots=[],selectedScheduleDate=null,nextAssignedDate=null;
+let plannedPractice=[],assignedSlots=[],selectedScheduleDate=null,nextAssignedDate=null;
 function renderAssignments(slots) {
   if(Array.isArray(slots)){
     assignedSlots=slots.filter(slot=>slot.primary_observer_id===observerId||slot.secondary_observer_id===observerId)
@@ -108,6 +108,8 @@ function renderAssignments(slots) {
   $("schedule-day-label").textContent=(day===today?"Today · ":"")+dateLabel(day);
   $("schedule-day-count").textContent=daily.length+" assigned observation"+(daily.length===1?"":"s");
   nextAssignedDate=assignedSlots.find(slot=>slot.observation_date>day&&!["cancelled","needs_reschedule"].includes(slot.status))?.observation_date||null;
+  const upcoming=plannedPractice.find(s=>s.observation_date>day)?.observation_date;
+  if(upcoming&&(!nextAssignedDate||upcoming<nextAssignedDate))nextAssignedDate=upcoming;
   $("next-assignment-day").hidden=!nextAssignedDate;
   $("next-assignment-label").textContent=nextAssignedDate?"Next assigned day: "+dateLabel(nextAssignedDate):"";
   $("assignment-list").innerHTML=daily.length?daily.map(slot=>{
@@ -126,6 +128,23 @@ function renderAssignments(slots) {
       </div>
     </article>`;
   }).join(""):'<p class="empty-state">No observations assigned for '+(day===today?"today":"this day")+'. Use the calendar below to check availability.</p>';
+  const plans=plannedPractice.filter(s=>s.observation_date===day&&!daily.some(d=>d.case_code_snapshot===s.case_code&&d.planned_start_time===s.start));
+  const panel=$("planned-practice"),e=escapeHtml;
+  panel.replaceChildren();
+  if(plans.length){
+    if(!daily.length)$("assignment-list").replaceChildren();
+    $("schedule-day-count").textContent=daily.length+" live · "+plans.length+" planned";
+    panel.innerHTML='<p><strong>Planned visits · Practice only</strong><br>These visits are not open for live collection. Practice scores are discarded.</p>';
+    for(const s of plans){
+      const card=document.createElement("article");
+      card.className="assignment-card";
+      card.innerHTML=`<div class="assignment-main"><strong>${e(timeLabel(s.start))}–${e(timeLabel(s.end))} · ${e(s.case_code)}</strong><span>${e(s.school)}</span><small>${s.confirmed?"Time confirmed":"Time pending confirmation"}</small></div><div class="case-tools"><button type="button" class="secondary-button">Review</button><button type="button" class="primary-button">Practice</button></div>`;
+      const [review,practice]=card.querySelectorAll("button");
+      review.onclick=()=>openMyCase(s.case_code,false);
+      practice.onclick=()=>openMyCase(s.case_code,true);
+      panel.append(card);
+    }
+  }
   $("assignment-list").querySelectorAll(".open-session").forEach(button=>button.addEventListener("click",()=>openSession(button.dataset.slot)));
 }
 
@@ -141,7 +160,7 @@ function clearObserverAccess(){
  stopTimer();
  if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
  observerId=null;clearanceStatus="pending";observerType=null;onlineTrainingComplete=false;
- assignedSlots=[];selectedScheduleDate=null;nextAssignedDate=null;
+ plannedPractice=[];$("planned-practice").replaceChildren();assignedSlots=[];selectedScheduleDate=null;nextAssignedDate=null;
  $("schedule-date").value="";$("schedule-day-label").textContent="";$("schedule-day-count").textContent="";$("next-assignment-label").textContent="";$("next-assignment-day").hidden=true;$("schedule-notices-wrap").hidden=true;
  $("observer-training").open=false;$("observer-additional-tools").open=false;
  currentPacket=null;collection=null;practiceMode=false;
@@ -264,6 +283,8 @@ async function loadPortal() {
       :"Complete training and calibration before independent collection.";
   }
 
+  const requestedDay=new URLSearchParams(location.search).get("date");
+  if(!selectedScheduleDate&&/^\d{4}-\d\d-\d\d$/.test(requestedDay))selectedScheduleDate=requestedDay;
   renderAssignments(slots.data||[]);
   void loadRehearsals();
   show("portal-view");
@@ -337,6 +358,11 @@ async function loadRehearsals(){
   try{
     const data=await assignedPackets();
     if(generation!==accessGeneration||request!==rehearsalLoad)return;
+    const plans=await client.rpc("research_observer_planned_practice").then(r=>r.data,()=>null);
+    if(generation!==accessGeneration||request!==rehearsalLoad)return;
+    plannedPractice=Array.isArray(plans)?plans.filter(s=>data.some(item=>item.case_code===s.case_code)):[];
+    renderAssignments();
+    if(!Array.isArray(plans))$("planned-practice").textContent="Planned visits unavailable. Refresh My Cases to retry.";
     $("case-list-status").textContent=data.length?"Practice is separate from live data. Start a real observation from My Day Schedule.": "No cases to review yet. Cases appear after clearance and assignment by Jess. Signing up for a date only indicates availability.";
     for(const item of data){
       const card=document.createElement("article"),e=escapeHtml;
