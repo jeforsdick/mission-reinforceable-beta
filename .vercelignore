@@ -1,2 +1,4 @@
 # Tests under api/ are Node test-runner inputs, not Serverless Function routes.
 api/*.test.mjs
+
+supabase/migrations/20261230211500_fidelity_review.sql
