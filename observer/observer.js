@@ -290,7 +290,19 @@ async function openSession(slotId) {
   window.scrollTo(0,0);
 }
 
+function usesOpportunityChecklist(packet=currentPacket) {
+  return packet?.fidelity_targets?.[0]?.observation_version==="opportunities_v1";
+}
+function guideFor(target) {
+  return target.guide ? '<details class="observer-guide"><summary>Scoring guide</summary>'+escapeHtml(target.guide)+'</details>' : '';
+}
 function renderSession() {
+  const first=currentPacket.fidelity_targets?.[0];
+  const custom=usesOpportunityChecklist();
+  $("outcome-help").hidden=custom;
+  $("behavior-examples").hidden=!first?.behavior_examples;
+  $("behavior-examples-text").textContent=first?.behavior_examples||"";
+  $("target-occurred").innerHTML=custom?'<span id="occurrence-cue">Tap if any occurred</span><span>'+escapeHtml(first.behavior_label)+'</span>':'TARGET BEHAVIOR OCCURRED';
   const packet=currentPacket;
   const slot=packet.slot;
   $("session-title").textContent=`${slot.case_code||"Case"} · ${dateLabel(slot.observation_date)}`;
@@ -307,7 +319,7 @@ function renderSession() {
   $("collector-behavior-definition").textContent=packet.setup?.target_behavior_definition||"";
   $("collector-behavior-name").textContent="Student target behavior";
   $("preflight-targets").innerHTML=(packet.fidelity_targets||[]).map((target)=>`
-    <article><span>${escapeHtml(target.domain||"Fidelity")}</span><strong>${escapeHtml(target.description)}</strong></article>
+    <article><span>${escapeHtml(target.domain||"Fidelity")}</span><strong>${escapeHtml(target.description)}</strong>${guideFor(target)}</article>
   `).join("")||'<p class="message">No active fidelity targets are available.</p>';
 
   ["session-preflight","collection-view","review-view","submitted-view"].forEach((id)=>$(id).hidden=true);
@@ -514,6 +526,7 @@ function tick() {
   $("elapsed-clock").textContent=formatClock(elapsed);
   $("interval-number").textContent=String(index+1);
   $("interval-total").textContent=String(isPractice()?PRACTICE_INTERVALS:REAL_SESSION.intervalCount);
+  if(usesOpportunityChecklist()) $("occurrence-cue").textContent=collection.intervals[index]==="occurred"?"✓ Recorded this interval":"Tap if any occurred";
   $("target-occurred").classList.toggle("marked",collection.intervals[index]==="occurred");
   const within=elapsed%REAL_SESSION.intervalSeconds;
   $("interval-clock").textContent=elapsed>=(isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds)?"00:00":formatClock(within===0?REAL_SESSION.intervalSeconds:REAL_SESSION.intervalSeconds-within);
@@ -545,7 +558,7 @@ function syncFidelityRollups(resolveNoOpportunity=false) {
     }
     const allImplemented=events.every((event)=>event.implementation==="implemented");
     collection.fidelityScores[target.id]=allImplemented?"implemented":"not_implemented";
-    if (allImplemented && events.every((event)=>event.desired_outcome)) {
+    if (!usesOpportunityChecklist() && allImplemented && events.every((event)=>event.desired_outcome)) {
       collection.fidelityOutcomes[target.id]=events.some((event)=>event.desired_outcome==="no")
         ?"no":events.some((event)=>event.desired_outcome==="unclear")?"unclear":"yes";
     } else delete collection.fidelityOutcomes[target.id];
@@ -554,7 +567,7 @@ function syncFidelityRollups(resolveNoOpportunity=false) {
 function opportunityFidelity() {
   const events=collection?.fidelityOpportunities||[];
   const implemented=events.filter((event)=>event.implementation==="implemented").length;
-  const pendingOutcome=events.filter((event)=>event.implementation==="implemented"&&!event.desired_outcome).length;
+  const pendingOutcome=usesOpportunityChecklist()?0:events.filter((event)=>event.implementation==="implemented"&&!event.desired_outcome).length;
   return {total:events.length,implemented,pendingOutcome,percent:events.length?(implemented/events.length)*100:null};
 }
 function addFidelityOpportunity(targetId,implementation) {
@@ -592,11 +605,11 @@ function renderFidelity() {
       '<div class="opportunity-event">' +
       '<span class="opportunity-time">+'+formatClock(event.elapsed_seconds)+'</span>' +
       '<strong>'+(event.implementation==="implemented"?"Implemented as Written":"Not Implemented as Written")+'</strong>' +
-      (event.implementation==="implemented"?'<div class="fidelity-outcome-actions">' : '<div class="fidelity-outcome-actions"><small>Desired outcome: Not applicable</small>') +
+      (usesOpportunityChecklist()?'':(event.implementation==="implemented"?'<div class="fidelity-outcome-actions">' : '<div class="fidelity-outcome-actions"><small>Desired outcome: Not applicable</small>') +
       (event.implementation==="implemented"?'<button type="button" data-opportunity-outcome="'+event.event_id+'" data-outcome="yes" class="'+(event.desired_outcome==="yes"?"selected":"")+'">Desired Outcome: Yes</button>' +
       '<button type="button" data-opportunity-outcome="'+event.event_id+'" data-outcome="no" class="'+(event.desired_outcome==="no"?"selected":"")+'">No</button>' +
       '<button type="button" data-opportunity-outcome="'+event.event_id+'" data-outcome="unclear" class="'+(event.desired_outcome==="unclear"?"selected":"")+'">Not clear</button>'
-      : '') + '</div>' +
+      : '') + '</div>') +
       '<button type="button" class="opportunity-remove" data-opportunity-remove="'+event.event_id+'" aria-label="Remove this opportunity">×</button>' +
       '</div>'
     ).join("");
@@ -608,7 +621,7 @@ function renderFidelity() {
         '</div></div>'
       : '';
     return '<article class="fidelity-item opportunity-fidelity-item">' +
-      '<div><span>'+escapeHtml(target.domain||"Fidelity")+'</span><strong>'+escapeHtml(target.description)+'</strong><small>'+
+      '<div><span>'+escapeHtml(target.domain||"Fidelity")+'</span><strong>'+escapeHtml(target.description)+'</strong>'+guideFor(target)+'<small>'+
       (events.length?implemented+"/"+events.length+" opportunities implemented as written":"No opportunity recorded yet")+'</small></div>' +
       '<div class="fidelity-response">'+rows+scoring +
       (events.length&&!showScoring?'<button type="button" class="add-opportunity" data-add-opportunity="'+target.id+'">+ Add another opportunity</button>':'') +
@@ -642,6 +655,7 @@ function markOccurred() {
   collection.intervals[index]="occurred";
   collection.notObserved=false;
   $("not-observed-toggle").setAttribute("aria-pressed","false");
+  if(usesOpportunityChecklist()) $("occurrence-cue").textContent="✓ Recorded this interval";
   $("target-occurred").classList.add("marked");
   queueSave();
 }
@@ -717,6 +731,32 @@ function finishCollection() {
   $("resume-collection").hidden=true;
   renderReview();
 }
+function appendBlockReview(list,targets) {
+  const target=targets.find(t=>t.block_seconds===600);
+  if(!target)return;
+  const box=document.createElement("div");
+  box.className="observer-blocks";
+  box.textContent="Positive attention • Add a missing score only for a complete block you observed.";
+  for(let i=0;i<3;i++){
+    const end=(i+1)*600;
+    if(opportunitiesFor(target.id).some(e=>Math.max(0,Math.ceil(e.elapsed_seconds/600)-1)===i))continue;
+    if(collection.intervals.slice(i*40,(i+1)*40).includes("not_observed"))continue;
+    for(const implementation of ["implemented","not_implemented"]){
+      const b=document.createElement("button");
+      b.type="button";b.className="secondary-button";
+      b.textContent=i*10+"–"+(i+1)*10+" min · "+(implementation==="implemented"?"Implemented":"Not implemented");
+      b.onclick=()=>{
+        if(collection.submitting)return;
+        collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:target.id,elapsed_seconds:end,implementation});
+        syncFidelityRollups(true);
+        renderReview($("observation-note").value);
+        queueSave();
+      };
+      box.appendChild(b);
+    }
+  }
+  if(box.children.length)list.appendChild(box);
+}
 function renderReview(noteOverride) {
   syncFidelityRollups(true);
   const targets=currentPacket.fidelity_targets||[];
@@ -734,7 +774,7 @@ function renderReview(noteOverride) {
       ).join("");
       return '<div class="review-opportunity-row"><span class="review-time">+'+formatClock(event.elapsed_seconds)+'</span>'+
         '<div class="review-outcome-field"><span class="review-outcome-label">Teacher implementation</span><div class="review-outcome-buttons">'+scoreButtons+'</div></div>'+
-        (event.implementation==="implemented"?'<div class="review-outcome-field"><span class="review-outcome-label">Desired outcome'+(!outcome?' · Please rate':'')+'</span><div class="review-outcome-buttons">'+buttons+'</div></div>':'<div class="review-outcome-label">Desired outcome: Not applicable</div>')+
+        (usesOpportunityChecklist()?'':event.implementation==="implemented"?'<div class="review-outcome-field"><span class="review-outcome-label">Desired outcome'+(!outcome?' · Please rate':'')+'</span><div class="review-outcome-buttons">'+buttons+'</div></div>':'<div class="review-outcome-label">Desired outcome: Not applicable</div>')+
         '<button type="button" class="review-outcome-button" data-review-remove="'+escapeHtml(event.event_id)+'">Remove accidental opportunity</button></div>';
     }).join("");
     return '<article class="review-item opportunity-review-item"><div class="review-target-heading"><strong>'+escapeHtml(target.description)+'</strong><small>'+(events.length?implemented+"/"+events.length+" opportunities implemented as written":"No opportunity recorded")+'</small></div>'+
@@ -750,6 +790,7 @@ function renderReview(noteOverride) {
     queueSave();
   }
   const reviewList=$("review-fidelity-list");
+  if(usesOpportunityChecklist()) appendBlockReview(reviewList,targets);
   reviewList.querySelectorAll("[data-review-outcome]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewOutcome,"outcome",button.dataset.reviewValue)));
   reviewList.querySelectorAll("[data-review-implementation]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewImplementation,"implementation",button.dataset.reviewValue)));
   reviewList.querySelectorAll("[data-review-remove]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewRemove,"remove")));
@@ -782,7 +823,7 @@ async function submitObservation() {
   const missingOutcomes=targets.filter((target)=>
     collection.fidelityScores[target.id]==="implemented" && !collection.fidelityOutcomes[target.id]
   );
-  if (missingOutcomes.length) {
+  if (!usesOpportunityChecklist() && missingOutcomes.length) {
     $("review-error").textContent=`Rate the desired outcome for every item marked Implemented (${missingOutcomes.length} remaining).`;
     return;
   }

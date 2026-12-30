@@ -7,9 +7,9 @@
   <title>Observer Account | Mission: Reinforceable</title>
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1">
   <link rel="stylesheet" href="/assets/site/site.css">
-  <link rel="stylesheet" href="/observer/observer.css?v=20261205-day1">
+  <link rel="stylesheet" href="/observer/observer.css?v=20261229-observation1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261218-months"></script>
+  <script type="module" src="/observer/observer.js?v=20261229-observation1"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -140,7 +140,7 @@
             <h2>Observation briefing</h2>
             <div class="preflight-grid">
               <div><span>Target routine</span><strong id="session-routine"></strong></div>
-              <div><span>Student target behavior</span><p id="session-behavior"></p></div>
+              <div><span>Student target behavior</span><p id="session-behavior"></p><p id="behavior-examples" hidden><strong>Examples and nonexamples</strong><br><span id="behavior-examples-text"></span></p></div>
             </div>
           </section>
           <section class="observer-card">
@@ -193,7 +193,7 @@
         <section id="review-view" class="observer-card" hidden>
           <p class="eyebrow">Review</p>
           <h2>Resolve anything still blank</h2>
-          <p>Review each recorded opportunity and correct any accidental scores before submitting, just as in training. <strong>No Opportunity</strong> means the event needed to score that target did not occur. Rate the desired outcome only when the strategy was implemented as written.</p>
+          <p>Review each recorded opportunity and correct any accidental scores before submitting, just as in training. <strong>No Opportunity</strong> means the event needed to score that target did not occur. <span id="outcome-help">Rate the desired outcome only when the strategy was implemented as written.</span></p>
           <div id="review-fidelity-list" class="review-fidelity-list"></div>
           <label>Observation note (optional)<textarea id="observation-note" maxlength="1000" rows="3"></textarea></label>
           <div class="review-summary">
