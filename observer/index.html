@@ -7,9 +7,9 @@
   <title>Observer Account | Mission: Reinforceable</title>
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1">
   <link rel="stylesheet" href="/assets/site/site.css">
-  <link rel="stylesheet" href="/observer/observer.css?v=20261229-observation2">
+  <link rel="stylesheet" href="/observer/observer.css?v=20261230-mycases1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261229-observation2"></script>
+  <script type="module" src="/observer/observer.js?v=20261230-mycases1"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -67,12 +67,13 @@
 
         <nav class="observer-account-nav" aria-label="Observer account sections">
           <a href="#my-schedule">My Day Schedule</a>
+          <a href="#my-cases">My Cases</a>
           <a href="#spring-signup">Sign up for observations</a>
           <a href="#observer-training">Training &amp; practice</a>
           <a id="research-admin-return" href="/research-admin/" hidden>← Research Admin</a>
         </nav>
 
-        <section id="my-schedule" class="observer-card day-schedule"><div id="rehearsal-links" hidden></div>
+        <section id="my-schedule" class="observer-card day-schedule">
           <div class="section-heading day-schedule-heading">
             <div><h2>My Day Schedule</h2><p>Choose an assigned observation to review its briefing and collect data.</p></div>
             <button id="refresh-assigned-sessions" class="secondary-button" type="button">Refresh</button>
@@ -87,6 +88,16 @@
           <div id="schedule-notices-wrap" class="day-schedule-notices" hidden><h3>Schedule notices</h3><div id="schedule-notices" aria-live="polite"></div></div>
           <div id="assignment-list" class="assignment-list"></div>
           <div id="next-assignment-day" class="next-assignment-day" hidden><span id="next-assignment-label"></span><button id="next-assignment-button" class="text-button" type="button">View day</button></div>
+        </section>
+
+        <section class="observer-card" id="my-cases" aria-labelledby="my-cases-title">
+          <div class="section-heading">
+            <div><p class="eyebrow">Review &amp; practice</p><h2 id="my-cases-title">My Cases</h2></div>
+            <button id="refresh-my-cases" class="secondary-button" type="button">Refresh cases</button>
+          </div>
+          <p id="case-list-status" role="status"></p>
+          <div id="rehearsal-links"></div>
+          <div id="case-guide" hidden></div>
         </section>
 
         <section id="spring-signup" aria-label="Spring fieldwork sign-up"><div id="spring-planner-observer"></div></section>
@@ -212,6 +223,7 @@
           <p class="eyebrow">Submitted</p>
           <h2 id="submitted-title">Observation submitted</h2>
           <p id="submitted-help"></p>
+          <button type="button" class="secondary-button" id="restart-rehearsal" hidden>Practice again</button>
           <button id="submitted-back" class="primary-button" type="button">Back to My Schedule</button>
         </section>
       </section>

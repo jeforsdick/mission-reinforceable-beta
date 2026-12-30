@@ -173,3 +173,27 @@ button{font:inherit}.primary-button,.secondary-button,.text-button{border:0;bord
 #target-occurred span:first-child{font-size:13px;margin-bottom:3px}
 #target-occurred span:last-child{font-size:clamp(14px,3.8vw,18px);font-weight:800}
 #target-occurred:has(span){padding:5px 8px}
+
+/* Assigned case preparation stays separate from live sessions. */
+#my-cases,#case-guide{scroll-margin-top:96px}
+#my-cases h2,#my-cases h3,#my-cases h4{color:var(--navy);margin:0}
+#my-cases .eyebrow{color:var(--purple);margin:0 0 6px}
+#case-list-status,.my-case-card>p:not(.eyebrow){color:var(--muted);font-size:.93rem}
+#rehearsal-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:14px}
+.my-case-card{border-radius:14px;border:1px solid #d7caeb;background:linear-gradient(115deg,#faf7ff,#fff);padding:18px;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}
+.my-case-card h3{font-size:1.1rem;line-height:1.35}
+.case-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.my-case-card .case-tools{margin-top:auto;justify-content:start}
+#my-cases button{font-size:.9rem}
+#my-cases .primary-button{background:var(--purple);color:white}
+#my-cases .primary-button:hover{background:var(--purple-dark)}
+#case-guide{margin-top:20px;border-top:4px solid var(--gold);padding-top:14px;line-height:1.55}
+#case-guide .case-tools{margin:0 0 18px}
+#case-guide h4{font-size:1.05rem;margin-bottom:6px}
+#case-guide p{margin:6px 0 12px}
+.case-step{border-top:1px solid #e6dfd2;padding:14px 0 3px}
+.case-step p{color:#43536b}
+.case-behavior,.case-talk{border-radius:12px;padding:16px 18px;background:#fbf7ed;margin:18px 0}
+.case-behavior{background:#faf7ff;border-left:4px solid var(--purple)}
+#case-guide .case-behavior h4{text-transform:uppercase}
+@media(max-width:760px){#my-cases{padding:15px}.my-case-card{padding:14px}.case-tools{width:100%}.case-tools button{width:100%}}

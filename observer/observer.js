@@ -134,7 +134,9 @@ let noticeLoad=0;
 let accessGeneration=0;
 // Remove private data from the page as soon as access is lost. Invalidate pending loads.
 function clearObserverAccess(){
-  $("rehearsal-links").replaceChildren();$("rehearsal-links").hidden=true;
+  resetCaseList();
+  $("behavior-examples-text").textContent="";
+  $("target-occurred").textContent="TARGET BEHAVIOR OCCURRED";
  accessGeneration++;noticeLoad++;
  stopTimer();
  if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
@@ -278,20 +280,97 @@ function leaveRehearsal(){
   if(!isRehearsal())return;
   stopTimer();clearTimeout(saveTimer);collection=null;currentPacket=null;
 }
+let rehearsalLoad=0;
+function resetCaseList(message=""){
+  $("rehearsal-links").replaceChildren();
+  $("case-guide").replaceChildren();
+  $("case-guide").hidden=true;
+  $("case-list-status").textContent=message;
+}
+async function assignedPackets(){
+  const result=await client.rpc("research_observer_rehearsal_packets");
+  if(result.error||!Array.isArray(result.data))throw Error("Could not load cases");
+  return result.data;
+}
+const caseSummary=item=>{
+  const start=item.fidelity_targets.filter(t=>/^start given/i.test(t.domain)).length;
+  return (start?"Start Given + ":"")+(item.fidelity_targets.length-start)+" fidelity targets";
+};
+function showCaseGuide(item){
+  const guide=$("case-guide"),first=item.fidelity_targets[0],e=escapeHtml;
+  guide.innerHTML=`
+    <div class="case-tools"><button class="text-button" type="button" data-close>‹ All cases</button>
+      <button type="button" class="primary-button" data-try>Practice Observation</button></div>
+    <p class="eyebrow">${e(item.case_code)} · 30 minutes</p>
+    <h3 tabindex="-1">${e(item.setup.target_routine)}</h3>
+    <div class="case-behavior"><p class="eyebrow">Student behavior · 15-second intervals</p>
+      <h4>${e(first.behavior_label)}</h4><p>${e(item.setup.target_behavior_definition)}</p>
+      <strong>Examples and nonexamples</strong><p>${e(first.behavior_examples)}</p>
+      <p>Mark the interval once if any target occurs. Use Not observable when you cannot observe the student.</p></div>
+    <h3>Teacher fidelity</h3>
+    <p>Score each opportunity independently. If the opportunity occurs and the teacher misses it, select <strong>Not Implemented as Written</strong>. If no opportunity occurs, leave the item unscored and check it at review.</p>
+    ${item.fidelity_targets.map(t=>`<article class="case-step"><h4>${e(t.domain)}</h4><strong>${e(t.description)}</strong><p>${e(t.guide)}</p></article>`).join("")}
+    <div class="case-talk"><strong>Before you go in</strong><p>Talk through an example and a nonexample with Jess. Identify when each opportunity starts and what counts as a new one. Clarify any timing or location rules before scoring.</p></div>
+    <div class="case-tools"><button type="button" class="secondary-button" data-close>Back to cases</button>
+    <button type="button" class="primary-button" data-try>Practice Observation</button></div>`;
+  guide.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>{
+    guide.hidden=true;guide.replaceChildren();
+    $("my-cases").scrollIntoView();
+    Array.from($("rehearsal-links").querySelectorAll("[data-review]")).find(x=>x.dataset.review===item.case_code)?.focus({preventScroll:true});
+  });
+  guide.querySelectorAll("[data-try]").forEach(b=>b.onclick=()=>openMyCase(item.case_code,true));
+  guide.hidden=false;guide.querySelector("h3").focus({preventScroll:true});guide.scrollIntoView();
+}
+async function openMyCase(code,practice){
+  const generation=accessGeneration,request=++rehearsalLoad;
+  const valid=()=>generation===accessGeneration&&request===rehearsalLoad&&!$("portal-view").hidden;
+  try{
+    const item=(await assignedPackets()).find(x=>x.case_code===code);
+    if(!valid())return;
+    if(!item){await loadRehearsals();$("my-cases").scrollIntoView();return;}
+    if(practice)openRehearsal(item);else showCaseGuide(item);
+  }catch{if(valid())resetCaseList("Can’t verify your assignment. Refresh My Cases and try again.");}
+}
 async function loadRehearsals(){
-  const links=$("rehearsal-links"),generation=accessGeneration;
-  links.replaceChildren();links.hidden=true;
-  if(observerType!=="primary_researcher"||clearanceStatus==="revoked")return;
-  const {data,error}=await client.rpc("research_observer_rehearsal_packets");
-  if(error||generation!==accessGeneration||!Array.isArray(data))return;
-  for(const item of data){
-    const button=document.createElement("button");
-    button.className="secondary-button";button.type="button";
-    button.textContent="Practice "+item.case_code+" · No data saved";
-    button.onclick=()=>{
-      if(generation!==accessGeneration)return;
+  const generation=accessGeneration,request=++rehearsalLoad;
+  resetCaseList("Checking assigned cases…");
+  try{
+    const data=await assignedPackets();
+    if(generation!==accessGeneration||request!==rehearsalLoad)return;
+    $("case-list-status").textContent=data.length?"Practice is separate from live data. Start a real observation from My Day Schedule.": "No cases to review yet. Cases appear after clearance and assignment by Jess. Signing up for a date only indicates availability.";
+    for(const item of data){
+      const card=document.createElement("article"),e=escapeHtml;
+      card.className="my-case-card";
+      card.innerHTML=`<p class="eyebrow">${e(item.case_code)}</p>
+        <h3>${e(item.fidelity_targets[0].behavior_label)}</h3>
+        <p>${e(caseSummary(item))} · 30 min</p>
+        <div class="case-tools"><button type="button" class="secondary-button" data-review>Review Case</button>
+        <button type="button" class="primary-button" data-try>Practice Observation</button></div>`;
+      const review=card.querySelector("[data-review]"),practice=card.querySelector("[data-try]");
+      review.dataset.review=item.case_code;
+      review.setAttribute("aria-label","Review Case · "+item.case_code);
+      practice.setAttribute("aria-label","Practice Observation · "+item.case_code);
+      review.onclick=()=>openMyCase(item.case_code,false);
+      practice.onclick=()=>openMyCase(item.case_code,true);
+      $("rehearsal-links").append(card);
+    }
+    if(location.hash==="#my-cases"&&!$("portal-view").hidden)$("my-cases").scrollIntoView();
+  }catch{if(generation===accessGeneration&&request===rehearsalLoad)resetCaseList("Can’t load cases. Refresh My Cases to try again.");}
+}
+$("refresh-my-cases").onclick=()=>loadRehearsals();
+async function backToCases(){
+  leaveRehearsal();
+  await loadPortal();
+  if(!$("portal-view").hidden)$("my-cases").scrollIntoView();
+}
+$("restart-rehearsal").onclick=async()=>{
+  if(!isRehearsal())return;
+  const code=currentPacket.caseCode;
+  leaveRehearsal();show("portal-view");await openMyCase(code,true);
+};
+function openRehearsal(item){
       stopTimer();clearTimeout(saveTimer);collection=null;practiceMode=false;
-      currentPacket={rehearsal:true,phase:"practice",observer:{role:"primary"},ready_to_start:true,record:null,
+      currentPacket={rehearsal:true,caseCode:item.case_code,phase:"practice",observer:{role:"primary"},ready_to_start:true,record:null,
         setup:item.setup,fidelity_targets:item.fidelity_targets,
         slot:{case_code:"PRACTICE · "+item.case_code,status:"scheduled",observation_date:DENVER_TODAY(),routine_label:item.setup.target_routine,planned_start_time:"00:00",planned_end_time:"00:30"}};
       $("practice-bip-card").hidden=true;$("start-error").textContent="";
@@ -301,9 +380,6 @@ async function loadRehearsals(){
       $("session-status-help").textContent="Use simulated observations. Nothing is saved. Skip to review at any time.";
       $("start-live-observation").textContent="Start practice";
       window.scrollTo(0,0);
-    };
-    links.appendChild(button);links.hidden=false;
-  }
 }
 $("rehearsal-review").addEventListener("click",()=>{
   if(!isRehearsal()||!collection||collection.reviewComplete)return;
@@ -337,6 +413,9 @@ function guideFor(target) {
   return target.guide ? '<details class="observer-guide"><summary>Scoring guide</summary>'+escapeHtml(target.guide)+'</details>' : '';
 }
 function renderSession() {
+  $("restart-rehearsal").hidden=!isRehearsal();
+  $("back-to-schedule").textContent=isRehearsal()?"← Back to My Cases":"← Back to my schedule";
+  $("submitted-back").textContent=isRehearsal()?"Back to My Cases":"Back to My Schedule";
   const first=currentPacket.fidelity_targets?.[0];
   const custom=usesOpportunityChecklist();
   $("rehearsal-review").hidden=!isRehearsal();
@@ -509,6 +588,25 @@ async function beginCollection() {
   if(!packet)return;
   await ensureAudio();
   if(generation!==accessGeneration||currentPacket!==packet)return;
+  if(isRehearsal()){
+    $("start-live-observation").disabled=true;
+    try{
+      const latest=(await assignedPackets()).find(x=>x.case_code===packet.caseCode);
+      if(generation!==accessGeneration||currentPacket!==packet)return;
+      if(!latest)return void backToCases();
+      if(JSON.stringify([latest.setup,latest.fidelity_targets])!==JSON.stringify([packet.setup,packet.fidelity_targets])){
+        openRehearsal(latest);
+        $("start-error").textContent="The checklist changed. Review the updated form before starting.";
+        return;
+      }
+    }catch{
+      if(currentPacket===packet){
+        $("start-error").textContent="Can’t verify this assignment. Please reconnect and try again.";
+        $("start-live-observation").disabled=false;
+      }
+      return;
+    }
+  }
   let record=currentPacket.record;
   if (!record && (isPractice()||isRehearsal())) {
     record={id:"practice-local",status:"draft",started_at:new Date().toISOString(),elapsed_seconds:0,fidelity_scores:{},interval_scores:[]};
@@ -1006,12 +1104,12 @@ $("password-setup-request-form").addEventListener("submit",requestPasswordSetup)
 document.querySelectorAll(".open-training-link").forEach((link)=>link.addEventListener("click",openTraining));
 $("sign-out").addEventListener("click",signOut);
 $("unauthorized-signout").addEventListener("click",signOut);
-$("back-to-schedule").addEventListener("click",()=>{leaveRehearsal();window.scrollTo(0,0);void loadPortal();});
+$("back-to-schedule").addEventListener("click",()=>{if(isRehearsal())return void backToCases();window.scrollTo(0,0);void loadPortal();});
 $("schedule-date").addEventListener("change",()=>{selectedScheduleDate=$("schedule-date").value||DENVER_TODAY();renderAssignments();});
 $("schedule-today").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();renderAssignments();});
 $("next-assignment-button").addEventListener("click",()=>{if(nextAssignedDate){selectedScheduleDate=nextAssignedDate;renderAssignments();}});
 $("refresh-assigned-sessions").addEventListener("click",()=>{if(!$("portal-view").hidden)void loadPortal();});
-$("submitted-back").addEventListener("click",()=>{leaveRehearsal();selectedScheduleDate=DENVER_TODAY();window.scrollTo(0,0);void loadPortal();});
+$("submitted-back").addEventListener("click",()=>{if(isRehearsal())return void backToCases();selectedScheduleDate=DENVER_TODAY();window.scrollTo(0,0);void loadPortal();});
 $("test-live-cue").addEventListener("click",beep);
 $("start-live-observation").addEventListener("click",beginCollection);
 $("start-practice-observation").addEventListener("click",openPractice);
@@ -1080,6 +1178,7 @@ function handleCollectorVisibilityChange() {
   if (elapsedSeconds()<(isPractice()?PRACTICE_SECONDS:REAL_SESSION.durationSeconds) && !timer) timer=setInterval(tick,250);
 }
 document.addEventListener("visibilitychange",handleCollectorVisibilityChange);
+window.addEventListener("pageshow",e=>{if(e.persisted&&!$("portal-view").hidden)void loadRehearsals();});
 window.addEventListener("pagehide",()=>{
   if (!collection || $("session-view").hidden || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
   if (saveTimer) clearTimeout(saveTimer);
