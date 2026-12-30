@@ -1,6 +1,6 @@
 // Authenticated Research Admin follow-up board. All mutations require an explicit reviewed action.
 import {preparationBoard,casePreparation,latestEvents} from './preparation-model.mjs?v=20261205-fourweeks1';
-import {dyadChecklistMarkup,dyadGlanceMarkup,trackerCards} from './dyad-checklist-ui.mjs?v=20261205-checkbox1';
+import {dyadChecklistMarkup,dyadGlanceMarkup,trackerCards} from './dyad-checklist-ui.mjs?v=20261230-sync1';
 import {saveTrackerCheck} from './dyad-tracker-storage.mjs?v=20261205-checkbox1';
 import {participantLabel} from './research-workspace-model.mjs?v=20261205-fourweeks1';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,7 +95,7 @@ export function mountPreparationBoard(root,glance,state){
   try{
    const [evidence,ops]=await Promise.all([rpc(state.client,'research_admin_preparation_dashboard'),report?rpc(state.client,'research_admin_operations_dashboard'):null]);
    if(!active())return;
-   if(ops){if(!Array.isArray(ops.study_wide_tasks))throw Error('Unable to load saved checkboxes.');state.operations.study_wide_tasks=ops.study_wide_tasks;}
+   if(ops){if(!Array.isArray(ops.study_wide_tasks))throw Error('Unable to load saved checkboxes.');state.operations.study_wide_tasks=ops.study_wide_tasks;for(const c of state.operations.cases||[]){const fresh=ops.cases.find(x=>x.id===c.id);if(fresh)Object.assign(c,{checklist:fresh.checklist,measures:fresh.measures,checklist_history:fresh.checklist_history,measure_history:fresh.measure_history});}}
    report=preparationBoard(state,evidence);draw(message);
   }
   catch(err){if(active()){root.innerHTML='<p role="alert" class="rw-note">Preparation unavailable. Refresh to retry.</p><button type="button" class="quiet" data-prep-refresh>Retry</button>';if(glance)glance.innerHTML='<p class="rw-note">Preparation evidence unavailable.</p>'+navigation('rw-preparation-section','Review preparation board');}}
@@ -106,12 +106,31 @@ export function mountPreparationBoard(root,glance,state){
   const item=card?.groups.flatMap(g=>g.items).find(t=>t.key===input.dataset.dcKey);
   if(!card?.scope||!item)return;
   const checked=input.checked;
+  let date=report.today;
+  if(item.formal){
+   if(item.locked){input.checked=item.checked;return;}
+   if(item.measure||checked){
+    date=window.prompt(card.title+' · '+item.label+'\n'+(item.measure?'Enter the actual completion date':'Record complete as of this status date')+' (YYYY-MM-DD). This saves directly to the study record.',item.measure?'':report.today);
+    if(!date||!/^\d{4}-\d\d-\d\d$/.test(date)||date>report.today){input.checked=item.checked;if(date!==null)window.alert('Enter a valid date through today. Nothing saved.');return;}
+   }else if(!window.confirm(card.title+' · '+item.label+'\nRecord as pending today? The previous entry stays in history.')){input.checked=item.checked;return;}
+  }
   if(!saves)saveError='';
   saves++;input.disabled=true;
   const status=root.querySelector('[data-dc-save-status]');if(status)status.textContent='Saving…';
   saveTail=saveTail.catch(()=>{}).then(async()=>{
    if(!active())return;
    try{
+    if(item.formal){
+     const row=await rpc(state.client,item.measure?'research_admin_record_measure':'research_admin_record_checklist_status',{
+      target_case_id:item.caseId,target_status:checked?'complete':'pending',target_brief_note:'Recorded from Dyad checklists',
+      ...(item.measure?{target_measure_key:item.key,target_completed_on:date}:{target_item_key:item.key,target_status_date:date})
+     });
+     const list=item.measure?'measures':'checklist',key=item.measure?'measure_key':'item_key';
+     if(active())for(const c of new Set([card.record.c,state.operations.cases.find(c=>c.id===item.caseId)])){
+      if(c)c[list]=[...(c[list]||[]).filter(x=>x[key]!==item.key),row];
+     }
+     return;
+    }
     const rows=await saveTrackerCheck(state.client,{scope:card.scope,key:item.key,title:(card.position?'Dyad '+card.position:'Dyad')+': '+item.label,checked});
     if(active())state.operations.study_wide_tasks=rows;
    }catch(err){if(active())saveError=err.message||'Could not save. Try again.';}
@@ -119,7 +138,7 @@ export function mountPreparationBoard(root,glance,state){
    saves--;
    if(!active())return;
    input.disabled=false;
-   if(!saves){rememberOpen();draw(saveError||'Saved');}
+   if(!saves){if(item.formal&&!saveError)void refresh('Study record saved.');else{rememberOpen();draw(saveError||'Saved');}}
   });
  }
  attachControls(root,state,{active,readTasks:()=>report?taskList(report):[],readToday:()=>report?.today,refresh,onCheck});
