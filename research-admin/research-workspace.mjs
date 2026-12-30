@@ -1,10 +1,11 @@
+import {mountDissertation} from './dissertation.mjs?v=dm1';
 import {mountAnalysisExport} from './analysis-export-ui.mjs?v=20261207-delivery-v3';
 import {mountPreparationBoard} from './preparation-ui.mjs?v=20261230-sync1';
 import {mountTeacherMeasures} from './teacher-measures-ui.mjs?v=20261205-copy2';
 import {mountDeliveryAdmin} from '../shared/delivery-reliability.mjs?v=20261207-delivery-v3';
 import { mountIntegrityMonitor } from './study-integrity-ui.mjs?v=20261205-fourweeks1';
 // Private Research Admin workspace. Reuses existing authenticated records and workflows.
-import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=20261205-fourweeks1';
+import {PAGES,resolvePage,resolveRoute,createPageActivation,WORKING_PROTOCOL as P,PHASE_LABELS,researchCases,participantLabel,finalizedRows,phaseCoverage,validPercent,interventionEstimate,pendingTasks,dateKey,summaryExport,summaryCsv,outcomeSeries} from './research-workspace-model.mjs?v=dm1';
 import {nextAction,baselineReadiness,gamePreparationReadiness} from './operations-model.mjs?v=20261205-fourweeks1';
 
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -140,14 +141,14 @@ const activation=createPageActivation();
 let workspaceState=null,preparationMounted=false,lastRoute=null;
 const byId=id=>document.getElementById(id);
 const isCurrent=()=>workspaceState&&window.__mrResearchAdminState===workspaceState;
-const rootTokens={
+const rootTokens={ 'dm-board':'_dmToken',
  'rw-preparation-board':'_prepToken','participant-preparation-followups':'_prepToken','rw-integrity':'_siToken',
  'rw-analysis-package':'_axToken','rw-delivery-reliability':'_drToken','rw-teacher-measures':'_tmToken','rw-today-schedule':'_rwLoad'
 };
 function invalidatePanels({clear=false}={}){
  for(const [id,prop] of Object.entries(rootTokens)){
   const root=byId(id);if(!root)continue;if(id==='rw-analysis-package'){root._axDiscard?.();root._axDiscard=null;}root[prop]=null;
-  if(clear){root.innerHTML='';root.onclick=null;root.onchange=null;root.onsubmit=null;}
+  if(clear){if(id==='dm-board'){root._dmView=null;root.oninput=null;}root.innerHTML='';root.onclick=null;root.onchange=null;root.onsubmit=null;}
  }
  const planner=byId('spring-planner-admin');planner?._mrPlannerAbort?.abort();
  if(clear&&planner)planner.innerHTML='';
@@ -170,6 +171,7 @@ function refreshIntegrity(state){
 }
 function activateResearchPage(page){
  if(!isCurrent())return;
+ if(page==='dissertation')mountDissertation(byId('dm-board'),workspaceState);
  const step=activation.enter(page),state=workspaceState,cases=researchCases(state);
  if(['overview','participants'].includes(page)&&!preparationMounted){
   preparationMounted=true;mountPreparationBoard(byId('rw-preparation-board'),byId('rw-preparation-glance'),state);

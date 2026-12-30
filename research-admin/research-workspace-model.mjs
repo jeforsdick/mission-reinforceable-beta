@@ -4,6 +4,7 @@ import { isStudyDay } from './procedural-fidelity.mjs';
 import {TIMING_TARGETS,localStudyDate,shiftDate,eligibleStudyDates,interventionTiming,validStudyDate,scorePercent,phaseOnDate,phaseEpisodes} from './research-timing.mjs?v=20261205-fourweeks1';
 export const PAGES = Object.freeze([
  {id:'overview',label:'Overview',group:'Research',icon:'dashboard',description:'Today, next actions, and study progress.'},
+ {id:'dissertation',label:'Dissertation',group:'Research',icon:'clipboard',description:'Master checklist and fieldwork progress.'},
  {id:'participants',label:'Participants',group:'Research',icon:'users',description:'Enrollment, preparation, and individual research records.'},
  {id:'calendar',label:'Calendar',group:'Research',icon:'calendar',description:'Semester planning, IOA reservations, and live assignments.'},
  {id:'research-data',label:'Research Data',group:'Research',icon:'chart',description:'Classroom outcomes and finalized observations.'},
