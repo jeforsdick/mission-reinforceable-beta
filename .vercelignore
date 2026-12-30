@@ -10,3 +10,5 @@ supabase/migrations/20261230220000_fidelity_game_review.sql
 supabase/migrations/20261230224000_observer_my_cases.sql
 
 supabase/migrations/20261230233000_observer_planned_practice.sql
+
+supabase/migrations/20261230235500_research_schedule_overrides.sql

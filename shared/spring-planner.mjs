@@ -151,14 +151,14 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
     }
    }
    if(admin){
-    const [d,n,f,a]=await Promise.all([client.from('research_spring_disruptions').select('*'),client.from('research_spring_observer_notices').select('id,disruption_id,observer_id,acknowledged_at,created_at'),client.rpc('research_admin_spring_ioa_progress'),client.rpc('research_admin_spring_availability_review')]);
+    const [history,d,n,f,a]=await Promise.all([client.from('research_schedule_overrides').select('slot_id,scheduled_date,start_time,school,reason,recorded_at').order('recorded_at',{ascending:false}),client.from('research_spring_disruptions').select('*'),client.from('research_spring_observer_notices').select('id,disruption_id,observer_id,acknowledged_at,created_at'),client.rpc('research_admin_spring_ioa_progress'),client.rpc('research_admin_spring_availability_review')]);
     for(const result of [d,n,f,a])if(result.error)throw result.error;
     disruptions=d.data||[];notices=n.data||[];formalProgress=f.data||[];
     const byPlan=new Map(disruptions.map(x=>[x.plan_slot_id,x]));
     if(!Array.isArray(a.data?.availability)||!Array.isArray(a.data?.plans)||!Array.isArray(a.data?.researcher_ids))throw Error('Availability review unavailable');
     researcherIds=a.data.researcher_ids;
     const rolePlans=new Map(a.data.plans.map(p=>[p.slot_id,p]));
-    rows=rows.map(r=>({...r,disruption:byPlan.get(r.id)||null,provisional:(a.data.provisional||[]).filter(v=>v.slot_id===r.id),availability:a.data.availability.filter(v=>v.slot_id===r.id),role_plan:rolePlans.get(r.id)||null}));
+    rows=rows.map(r=>({...r,override:(history.data||[]).find(h=>h.slot_id===r.id&&h.scheduled_date===r.observation_date&&h.start_time===r.planned_start&&h.school===r.school),disruption:byPlan.get(r.id)||null,provisional:(a.data.provisional||[]).filter(v=>v.slot_id===r.id),availability:a.data.availability.filter(v=>v.slot_id===r.id),role_plan:rolePlans.get(r.id)||null}));
     allRows=allRows.map(r=>rows.find(x=>x.id===r.id)||r);
    }
  }
@@ -296,7 +296,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
    }else{
     if(!hasInterest(r)&&r.status!=='cancelled')actions+=btn('Edit observation','edit',attrs,true);
     if(!hasInterest(r)&&['draft','hold'].includes(r.status))actions+=btn('Open for sign-up','open',attrs);
-    if(!r.time_confirmed&&['draft','open'].includes(r.status))actions+=btn('Confirm time','confirm_time',attrs,true);
+    if(!r.time_confirmed&&['draft','open'].includes(r.status))actions+=btn('Confirm time','confirm_time',attrs,true)+btn('Researcher override','override-time',attrs,true);
     if(!hasInterest(r)&&!['hold','cancelled'].includes(r.status))actions+=btn('Put on hold','hold',attrs,true);
     if(['draft','open'].includes(r.status))actions+=btn('Record missed / disrupted observation','disrupt',attrs,true);
     if(['draft','open','hold'].includes(r.status)&&r.observation_date>=fieldworkToday())actions+=btn(r.ioa_target?'Remove IOA priority':'Mark priority IOA','ioa-priority',attrs,true);
@@ -330,7 +330,7 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   else actions='<p>This observation is already reserved.</p>';
   if(!preview&&s==='approved'&&r.time_confirmed&&!r.live_slot_id)actions+=btn('Add to my calendar','calendar',attrs,true);
   body.innerHTML='<div class="mrp-dialog-head"><div><p class="mrp-kicker">'+e(shortDate(r.observation_date))+'</p><h3 id="mrp-dialog-title">'+e(initials(r))+' · '+e(r.school)+'</h3></div><button type="button" class="mrp-close" data-act="close" aria-label="Close">×</button></div>'+
-   '<p class="mrp-dialog-time">'+e(timeRange(r))+'</p><p class="mrp-dialog-meta">'+e(displayStatus(r))+' · '+e(phases.includes(r.phase)?fmtPhase(r.phase):'Phase not specified')+(r.ioa_target?' · Priority IOA':' · Standard observation')+' · '+(r.time_confirmed?'Time confirmed':'Provisional time')+'</p>'+
+   '<p class="mrp-dialog-time">'+e(timeRange(r))+'</p><p class="mrp-dialog-meta">'+e(displayStatus(r))+' · '+e(phases.includes(r.phase)?fmtPhase(r.phase):'Phase not specified')+(r.ioa_target?' · Priority IOA':' · Standard observation')+' · '+(adminView()&&r.time_confirmed&&r.override?'Researcher scheduled · '+e(new Date(r.override.recorded_at).toLocaleString('en-US',{timeZone:'America/Denver'}))+' MT · '+e(r.override.reason):r.time_confirmed?'Time set':'Provisional time')+'</p>'+
    (adminView()?'<p class="mrp-dialog-meta">'+e(fmtPhase(r.phase))+' · '+e(r.purpose)+(r.researcher_required?' · Researcher present':'')+(r.claimed_by?' · '+e(nameOf(r.claimed_by)):'')+'</p>':'')+
    '<div class="mrp-dialog-actions">'+actions+'</div>';
   if(!dialog.open)dialog.showModal();
@@ -413,6 +413,15 @@ export async function mountSpringPlanner(root,client,{admin=false,researcherPrev
   if(a==='edit'&&adminView()){const r=rows.find(x=>x.id===id);if(r)showEdit(r);return;}
   if(a==='calendar'){const r=rows.find(x=>x.id===id);if(r&&!preview&&state(r)==='approved'&&r.time_confirmed)downloadICS(r);return;}
   if(a==='open-all'&&adminView()){change(rows.filter(r=>r.status==='draft'&&!r.live_slot_id).map(r=>r.id),a);return;}
+  if(a==='override-time'&&adminView()){
+   const r=rows.find(x=>x.id===id);
+   if(!r||r.time_confirmed||r.live_slot_id||!['draft','open'].includes(r.status))return;
+   const explanation=window.prompt('Researcher override · '+initials(r)+' · '+r.observation_date+' · '+timeRange(r)+' · '+r.school+'\nSet this time without teacher confirmation. Live collection requirements stay in place. Your account, time and reason will be recorded.\nReason (1–300 characters, no names or student details)');
+   if(explanation===null)return;
+   if(!explanation.trim()||explanation.trim().length>300){window.alert('Enter a reason of 1 to 300 characters. Nothing was saved.');return;}
+   void reviewChange('research_admin_override_time',{target_slot_id:id,expected_update:r.updated_at,explanation:explanation.trim()},'Researcher time recorded. Live collection requirements still apply.');
+   return;
+  }
   if(a==='clear-roles'&&adminView()){if(window.confirm('Clear reviewed roles? Availability will be kept.'))void reviewChange('research_admin_spring_plan_roles',{target_slot_id:id,target_primary_id:null,target_secondary_id:null,target_allow_priority_solo:false},'Roles cleared. Availability retained.');return;}
   if(a==='reset-availability'&&adminView()){if(window.confirm('Contact interested collectors first. Reset all provisional availability and roles for this unlinked slot?'))void reviewChange('research_admin_spring_reset_availability',{target_slot_id:id},'Availability reset. Review the new date before reopening.');return;}
   if(a==='request-pair'&&!adminView()){change(b.dataset.ids.split(','),a);return;}

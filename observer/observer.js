@@ -138,7 +138,7 @@ function renderAssignments(slots) {
     for(const s of plans){
       const card=document.createElement("article");
       card.className="assignment-card";
-      card.innerHTML=`<div class="assignment-main"><strong>${e(timeLabel(s.start))}–${e(timeLabel(s.end))} · ${e(s.case_code)}</strong><span>${e(s.school)}</span><small>${s.confirmed?"Time confirmed":"Time pending confirmation"}</small></div><div class="case-tools"><button type="button" class="secondary-button">Review</button><button type="button" class="primary-button">Practice</button></div>`;
+      card.innerHTML=`<div class="assignment-main"><strong>${e(timeLabel(s.start))}–${e(timeLabel(s.end))} · ${e(s.case_code)}</strong><span>${e(s.school)}</span><small>${s.confirmed?"Time set":"Time pending confirmation"}</small></div><div class="case-tools"><button type="button" class="secondary-button">Review</button><button type="button" class="primary-button">Practice</button></div>`;
       const [review,practice]=card.querySelectorAll("button");
       review.onclick=()=>openMyCase(s.case_code,false);
       practice.onclick=()=>openMyCase(s.case_code,true);

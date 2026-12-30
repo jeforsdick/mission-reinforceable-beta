@@ -1,4 +1,4 @@
-import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261218-provisional1';
+import {mountSpringPlanner} from '/shared/spring-planner.mjs?v=20261230-time1';
 import {mountVolunteerRecruitment} from '/research-admin/volunteer-recruitment.mjs?v=20261209-signups1';
 import {summarizeSignups,summarizeVolunteers,renderSignupOverview} from '/research-admin/signup-overview.mjs?v=20261218-provisional1';
 const root=document.getElementById('spring-planner-admin');
