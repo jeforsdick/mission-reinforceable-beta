@@ -29,3 +29,14 @@ main section.access{max-width:560px}
 main:has(.access){max-width:592px;padding-top:clamp(28px,9vh,96px)}
 .access .primary{width:100%;justify-content:center}
 @media(max-width:580px){.site-header .nav-wrap{flex-wrap:wrap;gap:6px;min-height:60px}.site-header .brand-logo{height:56px;max-width:calc(100% - 34px)}.site-header .brand-icon{width:32px;height:32px;flex-basis:32px}.site-header #back,.site-header button{font-size:12px}.site-header button{padding:5px}.choice{margin-right:2px;padding:9px 7px}}
+.missionRow{display:flex;width:100%;text-align:left;margin:8px 0}
+.missionRow span{border-radius:8px;padding:4px 9px;background:#eee7f6;color:var(--mr-purple-dark)}
+.missionRow b{margin-left:auto;color:var(--mr-purple)}
+body:has(.missionPlayer[open]){overflow:hidden}
+.missionPlayer[open]{display:flex;flex-flow:column;position:fixed;inset:0;margin:0;border:0;padding:0;background:#10243f;color:white;width:100vw;height:100dvh;max-height:none;max-width:none}
+.missionPlayer>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 12px}
+.missionPlayer strong{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.missionPlayer button{font-size:14px;white-space:nowrap;flex-shrink:0;padding:6px 10px}
+.missionPlayer button:last-child{background:#f0c95a;border-color:#f0c95a}
+.missionPlayer iframe{display:block;flex:1;width:100%;min-height:0;border:0}
+@media(max-width:620px){.missionPlayer strong{display:none}.missionPlayer>div{gap:3px;padding:3px 6px}.missionPlayer button{font-size:13px}}

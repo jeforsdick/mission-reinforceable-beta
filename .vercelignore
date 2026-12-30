@@ -4,3 +4,5 @@ api/*.test.mjs
 supabase/migrations/20261230211500_fidelity_review.sql
 
 supabase/migrations/20261230214000_coach_personal_links.sql
+
+supabase/migrations/20261230220000_fidelity_game_review.sql

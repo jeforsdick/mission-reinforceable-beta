@@ -1,6 +1,6 @@
 'use strict';
 const { randomInt, randomBytes, createHash } = require('node:crypto');
-const { supabaseFetch } = require('./research-admin-server');
+const { supabaseFetch, authorize } = require('./research-admin-server');
 const hash = value => createHash('sha256').update(value).digest('hex');
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','private, no-store');
@@ -15,6 +15,24 @@ module.exports = async (req,res) => {
     return r.json();
   }
   try {
+    if(action==='game'){
+      const {operation,input,practice}=req.body;
+      if(!['catalog','play','feedback','inbox'].includes(operation))return send(400,{});
+      const actor=practice===true ? (await authorize(req)).id : null;
+      if(actor ? operation==='feedback' : (operation==='inbox'||typeof token!=='string'||token.length!==64))return send(401,{});
+      const r=await supabaseFetch('/rest/v1/rpc/fidelity_game_review',{method:'POST',
+        body:JSON.stringify({operation,actor,proof:actor?null:hash(token),input:input||{}})});
+      if(!r.ok)return send(503,{});
+      const data=await r.json();
+      if(!data)return send(401,{});
+      if(data.stale)return send(409,{});
+      if(operation!=='play')return send(200,data);
+      const {projectPlayable}=await import('./coach-review-core.mjs');
+      const snapshot=projectPlayable(data.resources,data.briefing,data.alias,data.mission);
+      const mission=snapshot.daily_missions[0];
+      mission.id='PREVIEW_'+data.kind+'_'+data.number;
+      return send(200,{config:snapshot.config,resources:snapshot.resources,mission,kind:data.kind,number:data.number});
+    }
     if(action==='invite'){
       const link=req.body.link;
       if(typeof link!=='string'||!/^[a-f0-9]{64}$/.test(link)||typeof code!=='string'||code.length>64) return send(401,{});

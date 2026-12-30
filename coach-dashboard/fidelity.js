@@ -45,10 +45,111 @@ function fields(p){
  return [...p.items.map(i=>[i.domain,i.description,i.guide]),[p.items[0].behavior_label,p.behavior,p.items[0].behavior_examples]];
 }
 function title(p){return esc(p.teacher)+' · '+esc(p.code)}
+let researchClient;
+const types={daily:'Daily',wild:'Mystery',crisis:'Crisis'};
+const missionLabel=m=>types[m.kind]+' '+m.number+' · '+m.title;
+async function gameRequest(operation,input={}){
+ const headers={'Content-Type':'application/json'};
+ if(admin){
+  if(operation==='feedback')throw Error('Practice only');
+  const {data:{session}}=await researchClient.auth.getSession();
+  headers.Authorization='Bearer '+session?.access_token;
+ }
+ const r=await fetch('/api/coach-review',{method:'POST',cache:'no-store',headers,
+  body:JSON.stringify({scope:'observer-checklist',action:'game',operation,practice:admin,token,input})});
+ if(r.status===409)throw Error('This draft changed. Reopen the mission list for the latest version.');
+ if(r.status===401)throw Error('Session expired. Please sign in again.');
+ if(!r.ok)throw Error('Could not load or save this review. Please try again.');
+ return r.json();
+}
+async function openLibrary(index,notes=false){
+ const p=rows[index].packet;
+ show('<p role="status">Opening '+esc(p.teacher)+'’s missions…</p>');
+ try{
+  const catalog=await gameRequest('catalog',{code:p.code});
+  const available=catalog.missions;
+  const ref=m=>({code:p.code,revision:m?.revision||null,setup:catalog.setup,resources:catalog.resources});
+  function list(message=''){
+   dirty=false;
+   show('<button id="reviews">‹ All reviews</button><button id="refreshDrafts">Refresh drafts</button><section><small>'+title(p)+' · Optional preview</small><h2>Choose a mission</h2>'+
+    (message?'<p class="note" role="status">'+esc(message)+'</p>':'')+
+    '<p>Try any saved draft, as often as you like. Your choices and scores stay out of the study. Only feedback you submit goes to Jess.</p>'+
+    '<button id="map" class="primary">Resource Map</button><button id="note">Give game feedback</button></section>'+
+    Object.entries(types).map(([kind,name])=>{
+     const ms=available.filter(x=>x.kind===kind);
+     return '<section><h2>'+name+' missions <small>'+ms.length+' of '+(kind==='daily'?10:5)+' available</small></h2>'+
+      (ms.length?ms.map(m=>'<button class="missionRow" data-mission="'+available.indexOf(m)+'"><span>'+m.number+'</span>'+esc(m.title)+'<b aria-hidden="true">▶</b></button>').join(''):'<p class="muted">No saved missions yet.</p>')+'</section>';
+    }).join(''));
+   $('#reviews').onclick=()=>home();
+   $('#refreshDrafts').onclick=()=>openLibrary(index);
+   $('#map').disabled=!available.length;
+   $('#map').onclick=e=>play(available[0],true,e.currentTarget);
+   $('#note').onclick=()=>feedback();
+   app.querySelectorAll('[data-mission]').forEach(b=>b.onclick=()=>play(available[b.dataset.mission],false,b));
+  }
+  function feedback(m){
+   show('<button id="list">‹ Mission list</button><section><small>'+title(p)+' · Optional</small><h2>Game feedback</h2><p>What felt realistic? Is there something you’d change? A sentence or two is plenty. Please leave out names and identifying details.</p>'+
+    '<form><label>What are you reviewing?<select name="mission"><option value="">Whole game, briefing or Resource Map</option>'+
+    available.map((x,i)=>'<option value="'+i+'" '+(m===x?'selected':'')+'>'+esc(missionLabel(x))+'</option>').join('')+
+    '</select></label><label>Topic<select name="topic"><option>Plan alignment</option><option>Classroom realism</option><option>Clarity</option><option>Other</option></select></label>'+
+    '<label>Note for Jess<textarea required maxlength="2500" name="body" rows="5"></textarea></label><button type="submit" class="primary">'+(preview?'Try sending feedback':'Send feedback')+'</button></form></section>');
+   $('#list').onclick=()=>{if(leave())list()};
+   $('form').oninput=()=>{dirty=true};
+   const noteId=crypto.randomUUID();
+   bind(async f=>{
+    const body=f.get('body').trim();
+    if(!body)throw Error('Write a note before sending.');
+    if(!preview)await gameRequest('feedback',{...ref(available[f.get('mission')]),noteId,body,topic:f.get('topic')});
+    list(preview?'Practice complete. Nothing was sent or saved.':'Thanks! Your note was sent to Jess.');
+   });
+  }
+  async function play(m,map,button){
+   button.disabled=true;
+   try{
+    const game=await gameRequest('play',ref(m));
+    if(!button.isConnected)return;
+    const dialog=document.createElement('dialog');
+    dialog.className='missionPlayer';
+    dialog.innerHTML='<div><button>‹ Mission list</button><strong>'+esc(map?'Resource Map':missionLabel(m))+'</strong><button>Give feedback</button></div><iframe title="Mission preview" referrerpolicy="no-referrer"></iframe>';
+    document.body.append(dialog);
+    const frame=dialog.querySelector('iframe');
+    const ready=e=>{
+     if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=='preview-ready')return;
+     window.removeEventListener('message',ready);
+     frame.contentWindow.postMessage({type:'assigned-mission',game:{...game,map}},location.origin);
+    };
+    window.addEventListener('message',ready);
+    dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.querySelector('button:last-child').onclick=()=>{dialog.close();feedback(map?null:m)};
+    dialog.showModal();frame.src='/coach-review/#assigned-preview';
+   }catch(e){fail(e.message)}finally{button.disabled=false}
+  }
+  if(notes)feedback();else list();
+ }catch(e){home();fail(e.message)}
+}
+async function showCounts(){
+ for(const el of app.querySelectorAll('[data-draft-count]')){
+  try{
+   const {missions}=await gameRequest('catalog',{code:el.dataset.draftCount});
+   el.textContent='Saved drafts · '+missions.length+'/20 · '+Object.entries(types).map(([kind,label])=>label+' '+missions.filter(m=>m.kind===kind).length).join(' · ');
+  }catch{el.textContent='Open the preview to check mission availability.'}
+ }
+}
+async function loadNotes(){
+ const node=$('#gameNotes');
+ try{
+  const notes=await gameRequest('inbox');
+  node.innerHTML='<h2>Game feedback · '+notes.length+'</h2>'+(notes.length?notes.map(n=>'<details><summary>'+esc(n.code)+' · '+esc(n.title?missionLabel(n):'General feedback')+' · '+esc(n.topic)+'</summary><p>'+esc(n.coach)+' · '+date(n.sent)+' · '+esc(n.method)+'</p><p class="note">'+esc(n.body)+'</p><p class="muted">'+(n.revision?'Mission '+esc(n.revision)+'<br>':'')+'Briefing '+esc(n.setup)+'<br>Map '+esc(n.resources)+'</p></details>').join(''):'<p>No game notes yet.</p>');
+ }catch{node.textContent='Game feedback could not load. Refresh to try again.'}
+}
+
 function home(msg=''){
  dirty=false;
- show((msg?'<p class="note" role="status">'+esc(msg)+'</p>':'')+'<p>Thanks for checking how we described the classroom routine. Your feedback goes to Jess for review.</p>'+
- rows.map(({packet:p,submitted},i)=>'<section><small>'+(submitted?'Submitted · '+date(submitted):'Ready for review')+'</small><h2>'+title(p)+'</h2><p>'+esc(p.routine)+'</p><button class="primary" data-case="'+i+'">'+(submitted?'View response':'Review checklist')+'</button></section>').join(''));
+ show((msg?'<p class="note" role="status">'+esc(msg)+'</p>':'')+'<p>Please review the checklist first. If you have time, you can also try the game and share a note.</p>'+
+ rows.map(({packet:p,submitted},i)=>'<section><small>'+(submitted?'Submitted · '+date(submitted):'Ready for review')+'</small><h2>'+title(p)+'</h2><p>'+esc(p.routine)+'</p><button class="primary" data-case="'+i+'">'+(submitted?'View response':'Review checklist')+'</button><button data-game="'+i+'">Preview game</button><button data-note="'+i+'">Give game feedback</button></section>').join(''));
+ app.querySelectorAll('[data-game]').forEach(b=>b.onclick=()=>openLibrary(b.dataset.game));
+ app.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>openLibrary(b.dataset.note,true));
  app.querySelectorAll('[data-case]').forEach(b=>b.onclick=()=>openCase(rows[b.dataset.case]));
 }
 function report(p,a){
@@ -99,13 +200,14 @@ function openCase({packet:p,revision,submitted,response}){
  });
 }
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
-window.addEventListener('pagehide',()=>{app.replaceChildren();token='';rows=[]});
+window.addEventListener('pagehide',()=>{document.querySelector('.missionPlayer')?.remove();app.replaceChildren();token='';rows=[]});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 $('#exit').onclick=async()=>{if(!leave())return;dirty=false;try{await call('logout')}finally{location.reload()}};
 if(admin){
  $('#back').href='/research-admin/';$('#back').textContent='‹ Research Admin';
  try{
  const client=window.supabase.createClient('https://vyiwwwmcoahwkgiictmc.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ5aXd3d21jb2Fod2tnaWljdG1jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzMDE0NzMsImV4cCI6MjEwMTg3NzQ3M30.Ut7eLLdmNJfE3MFQ7q1osS3WOGJ9fPSf9Hm7e-_3ckQ');
+ researchClient=client;
  const {data,error:err}=await client.rpc('fidelity_review_inbox');
  if(err||!data)throw Error();
  client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')location.replace('/research-admin/')});
@@ -118,13 +220,14 @@ if(admin){
   rows=group.map(({packet,revision})=>({packet,revision}));home();
  }else{
  show('<section><small>Coach invitations</small><h2>Preview or share a review</h2><p>Send each coach their own private link and the shared code. Links expire in 14 days. A new link replaces the previous one for that coach.</p>'+
- groups.map(([first,...others],i)=>'<article><h3>'+esc(first.coach)+' · '+[first,...others].map(x=>esc(x.packet.teacher)).join(' + ')+'</h3><p class="muted">'+esc(first.recipient)+(first.expires?' · Link expires '+date(first.expires):'')+'</p><div class="invite"><a href="?preview='+encodeURIComponent(first.packet.code)+'">Try preview</a><button class="primary" data-link="'+i+'">'+(first.expires?'Replace link':'Create link')+'</button><button data-stop="'+i+'" '+(first.expires?'':'hidden')+'>Revoke</button></div><div class="result"></div></article>').join('')+'</section><p>Coach feedback only. Confirm reviewer eligibility and resolve edits separately before recording a second review.</p><button onclick="location.reload()">Refresh</button>'+
+ groups.map(([first,...others],i)=>'<article><h3>'+esc(first.coach)+' · '+[first,...others].map(x=>esc(x.packet.teacher)).join(' + ')+'</h3><p class="muted">'+esc(first.recipient)+(first.expires?' · Link expires '+date(first.expires):'')+'</p><div class="invite"><a href="?preview='+encodeURIComponent(first.packet.code)+'">Try preview</a><button class="primary" data-link="'+i+'">'+(first.expires?'Replace link':'Create link')+'</button><button data-stop="'+i+'" '+(first.expires?'':'hidden')+'>Revoke</button></div><div class="result"></div></article>').join('')+'</section><p>Coach feedback only. Confirm reviewer eligibility and resolve edits separately before recording a second review.</p><button onclick="location.reload()">Refresh</button><section id="gameNotes">Loading game feedback…</section>'+
  data.map(({packet:p,revision,coach,history})=>{
  const latest=history.find(h=>h.revision===revision);
  return '<section><small>'+title(p)+' · '+esc(revision.slice(0,8))+'</small><h2>'+esc(coach)+'</h2><p class="note">'+(!latest?'Awaiting review':latest.response.source==='partial'?'Plan needs confirmation':latest.response.ratings.some(r=>r.choice==='edit')?'Changes suggested':'Reviewed · read clarifications')+'</p>'+
- '<details><summary>Current checklist and questions</summary>'+fields(p).map(([l,d,g])=>'<b>'+esc(l)+'</b><p>'+esc(d)+'</p><p>'+esc(g)+'</p>').join('')+p.questions.map(q=>'<p>'+esc(q)+'</p>').join('')+'</details>'+
+ '<p class="muted" data-draft-count="'+esc(p.code)+'">Checking saved drafts…</p><details><summary>Current checklist and questions</summary>'+fields(p).map(([l,d,g])=>'<b>'+esc(l)+'</b><p>'+esc(d)+'</p><p>'+esc(g)+'</p>').join('')+p.questions.map(q=>'<p>'+esc(q)+'</p>').join('')+'</details>'+
  history.map(h=>'<details><summary>'+date(h.submitted)+' · '+esc(h.revision.slice(0,8))+(h.revision===revision?' · Current':' · Earlier version')+'</summary><p>'+esc(h.coach)+' · '+esc(h.mailbox)+' · '+esc(h.method)+'</p>'+report(h.packet,h.response)+'</details>').join('')+'</section>'
  }).join(''));
+ loadNotes();showCounts();
  app.querySelectorAll('[data-link],[data-stop]').forEach(b=>b.onclick=async()=>{
   const revoke=b.hasAttribute('data-stop'),i=b.dataset.stop??b.dataset.link,first=groups[i][0];
   if((revoke||first.expires)&&!confirm((revoke?'Revoke':'Replace')+' the existing link for '+first.coach+'?'))return;

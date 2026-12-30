@@ -64,7 +64,11 @@ export function projectSnapshot(source,requested){
   if(source[key]?.case_id!==s.caseId||source[key]?.revision_id!==revision)fail('scope_mismatch',409);
  }
  if(source.mission.mission_type!=='daily'||source.mission.slot_number!==1)fail('scope_mismatch',409);
- const r=source.resources.resources;
+ return projectPlayable(source.resources.resources,source.setup.setup?.bipBriefing,source.case.student_alias,source.mission.mission);
+}
+
+// Shared allowlist for a single coach-only play session. Callers authorize revisions first.
+export function projectPlayable(r,briefing,alias,mission){
  if(r?.schemaVersion!==1||!obj(r.sections))fail('invalid_snapshot');
  const sections=Object.fromEntries(Object.entries(TITLES).map(([key,title])=>{
   const section=r.sections[key];if(section?.title!==title||!Array.isArray(section.blocks)||!section.blocks.length||section.blocks.length>30)fail('invalid_snapshot');
@@ -72,9 +76,9 @@ export function projectSnapshot(source,requested){
  }));
  return {
   schemaVersion:1,
-  config:{displayName:'Mission: Reinforceable',classroomLabel:'Coach Review',studentAlias:str(source.case.student_alias,50),bipBriefing:str(source.setup.setup?.bipBriefing,6000),defaultHearts:5,missionSteps:5,shuffleChoices:true},
+  config:{displayName:'Mission: Reinforceable',classroomLabel:'Coach Review',studentAlias:str(alias,50),bipBriefing:str(briefing,6000),defaultHearts:5,missionSteps:5,shuffleChoices:true},
   resources:{schemaVersion:1,sections},
-  daily_missions:[missionView(source.mission.mission)],wildcard_missions:[],crisis_missions:[],version:null
+  daily_missions:[missionView(mission)],wildcard_missions:[],crisis_missions:[],version:null
  };
 }
 

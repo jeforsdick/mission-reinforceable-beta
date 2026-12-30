@@ -2,6 +2,8 @@
   'use strict';
 
   const MR = window.MR = window.MR || {};
+  const embedded = window.parent!==window && location.hash==='#assigned-preview';
+  let assigned;
   const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   let token = fragment.get('token');
@@ -88,6 +90,7 @@
   }
 
   async function fetchReview() {
+    if(embedded && assigned)return {snapshot:{config:assigned.config,resources:assigned.resources,daily_missions:[assigned.mission]}};
     if (!token) throw new Error('unavailable');
     const response = await fetch('/api/coach-review', {
       method: 'POST',
@@ -117,7 +120,8 @@
       teacherId: 'coach-review', displayName: 'Coach Review', classroomLabel: 'Coach Review',
       shuffleChoices: true, resultEndpoint: '', assets: ASSETS, feedback: {}, xpMax: 1000, xpMultiplier: 5
     });
-    MR.pool = { daily: snapshot.daily_missions, wild: [], crisis: [] };
+    MR.pool = { daily: [], wild: [], crisis: [] };
+    MR.pool[assigned?.kind || 'daily']=snapshot.daily_missions;
     MR.resourcesData = snapshot.resources;
     window.GAME_CONFIG = { resultEndpoint: '', defaultStudent: snapshot.config.studentAlias };
     const mission = snapshot.daily_missions[0];
@@ -129,6 +133,13 @@
       if (src) el.setAttribute('src', src);
     });
     MR.$('#home-classroom-img').src = ASSETS.landingClassroom;
+    if(embedded){
+      const kind={daily:'Daily',wild:'Mystery',crisis:'Crisis'}[assigned.kind];
+      MR.$('#review-expiry').textContent='';
+      MR.$('#home-primary-btn').textContent='Play '+kind+' '+assigned.number;
+      MR.$('.coach-review-guide .menu-title').textContent=kind+' Mission '+assigned.number;
+      MR.$('.coach-review-guide p').textContent='Explore the briefing and Resource Map. Use Give feedback above to share a note with Jess.';
+    }
     MR.$('#review-navigation').hidden = false;
   }
 
@@ -142,7 +153,7 @@
       const review = await fetchReview();
       loadSnapshot(review);
       lastRun = null;
-      await MR.engine.start('daily');
+      await MR.engine.start(assigned?.kind || 'daily');
     } catch (_) {
       unavailable();
     } finally {
@@ -171,9 +182,23 @@
     MR.$('#wizard-modal-continue').addEventListener('click', () => MR.engine.continueAfterFeedback());
     MR.$('#wizard-modal-exit').addEventListener('click', showMenu);
     try {
+      if(embedded){
+        assigned=await new Promise((resolve,reject)=>{
+          const stop=setTimeout(()=>{window.removeEventListener('message',receive);reject(Error('timeout'))},15000);
+          function receive(e){
+            if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='assigned-mission')return;
+            clearTimeout(stop);window.removeEventListener('message',receive);resolve(e.data.game);
+          }
+          window.addEventListener('message',receive);
+          parent.postMessage({type:'preview-ready'},location.origin);
+        });
+      }
       loadSnapshot(await fetchReview());
       MR.resources.render();
       MR.setScreen('home');
+      if(embedded){
+        if(assigned.map)showResources();else await startReview();
+      }
     } catch (_) {
       unavailable();
     }
