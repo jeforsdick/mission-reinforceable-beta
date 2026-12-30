@@ -7,9 +7,9 @@
   <title>Observer Account | Mission: Reinforceable</title>
   <link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/shared/research-theme.css?v=20261205-brand1">
   <link rel="stylesheet" href="/assets/site/site.css">
-  <link rel="stylesheet" href="/observer/observer.css?v=20261229-observation1">
+  <link rel="stylesheet" href="/observer/observer.css?v=20261229-observation2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261229-observation1"></script>
+  <script type="module" src="/observer/observer.js?v=20261229-observation2"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -72,7 +72,7 @@
           <a id="research-admin-return" href="/research-admin/" hidden>← Research Admin</a>
         </nav>
 
-        <section id="my-schedule" class="observer-card day-schedule">
+        <section id="my-schedule" class="observer-card day-schedule"><div id="rehearsal-links" hidden></div>
           <div class="section-heading day-schedule-heading">
             <div><h2>My Day Schedule</h2><p>Choose an assigned observation to review its briefing and collect data.</p></div>
             <button id="refresh-assigned-sessions" class="secondary-button" type="button">Refresh</button>
@@ -184,7 +184,7 @@
             </section>
           </div>
 
-          <div class="collection-actions">
+          <div class="collection-actions"><button type="button" id="rehearsal-review" class="secondary-button" hidden>Practice only · Skip to review</button>
             <span id="autosave-status">Autosave ready</span>
             <button id="finish-collection" class="primary-button" type="button">End & Review Observation</button>
           </div>

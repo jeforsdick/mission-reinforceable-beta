@@ -134,6 +134,7 @@ let noticeLoad=0;
 let accessGeneration=0;
 // Remove private data from the page as soon as access is lost. Invalidate pending loads.
 function clearObserverAccess(){
+  $("rehearsal-links").replaceChildren();$("rehearsal-links").hidden=true;
  accessGeneration++;noticeLoad++;
  stopTimer();
  if(saveTimer){clearTimeout(saveTimer);saveTimer=null;}
@@ -262,6 +263,7 @@ async function loadPortal() {
   }
 
   renderAssignments(slots.data||[]);
+  void loadRehearsals();
   show("portal-view");
   void loadScheduleNotices();
   mountDeliveryReviewer($("observer-delivery-reliability"),client);
@@ -271,6 +273,44 @@ async function loadPortal() {
   if(next==="/observe/"||next==="/observe") window.location.replace(CANONICAL_ORIGIN+"/observe/");
 }
 
+function isRehearsal(){return currentPacket?.rehearsal===true;}
+function leaveRehearsal(){
+  if(!isRehearsal())return;
+  stopTimer();clearTimeout(saveTimer);collection=null;currentPacket=null;
+}
+async function loadRehearsals(){
+  const links=$("rehearsal-links"),generation=accessGeneration;
+  links.replaceChildren();links.hidden=true;
+  if(observerType!=="primary_researcher"||clearanceStatus==="revoked")return;
+  const {data,error}=await client.rpc("research_observer_rehearsal_packets");
+  if(error||generation!==accessGeneration||!Array.isArray(data))return;
+  for(const item of data){
+    const button=document.createElement("button");
+    button.className="secondary-button";button.type="button";
+    button.textContent="Practice "+item.case_code+" · No data saved";
+    button.onclick=()=>{
+      if(generation!==accessGeneration)return;
+      stopTimer();clearTimeout(saveTimer);collection=null;practiceMode=false;
+      currentPacket={rehearsal:true,phase:"practice",observer:{role:"primary"},ready_to_start:true,record:null,
+        setup:item.setup,fidelity_targets:item.fidelity_targets,
+        slot:{case_code:"PRACTICE · "+item.case_code,status:"scheduled",observation_date:DENVER_TODAY(),routine_label:item.setup.target_routine,planned_start_time:"00:00",planned_end_time:"00:30"}};
+      $("practice-bip-card").hidden=true;$("start-error").textContent="";
+      renderSession();show("session-view");
+      $("session-meta").textContent=item.setup.target_routine+" · 30-minute rehearsal";
+      $("session-status").textContent="Practice only";
+      $("session-status-help").textContent="Use simulated observations. Nothing is saved. Skip to review at any time.";
+      $("start-live-observation").textContent="Start practice";
+      window.scrollTo(0,0);
+    };
+    links.appendChild(button);links.hidden=false;
+  }
+}
+$("rehearsal-review").addEventListener("click",()=>{
+  if(!isRehearsal()||!collection||collection.reviewComplete)return;
+  for(let i=currentIntervalIndex();i<collection.intervals.length;i++)collection.intervals[i]??="not_observed";
+  collection.savedElapsed=REAL_SESSION.durationSeconds;
+  finishCollection();window.scrollTo(0,0);
+});
 async function openSession(slotId) {
   practiceMode=false;
   $("practice-bip-card").hidden=true;
@@ -299,6 +339,11 @@ function guideFor(target) {
 function renderSession() {
   const first=currentPacket.fidelity_targets?.[0];
   const custom=usesOpportunityChecklist();
+  $("rehearsal-review").hidden=!isRehearsal();
+  $("submit-observation").textContent=isRehearsal()?"Finish practice":"Submit Observation";
+  $("autosave-status").textContent=isRehearsal()?"Practice only · Nothing saved":"Autosave ready";
+  $("target-occurred").classList.remove("marked");
+  for(const id of ["continuing-toggle","not-observed-toggle"])$(id).setAttribute("aria-pressed","false");
   $("outcome-help").hidden=custom;
   $("behavior-examples").hidden=!first?.behavior_examples;
   $("behavior-examples-text").textContent=first?.behavior_examples||"";
@@ -465,7 +510,7 @@ async function beginCollection() {
   await ensureAudio();
   if(generation!==accessGeneration||currentPacket!==packet)return;
   let record=currentPacket.record;
-  if (!record && isPractice()) {
+  if (!record && (isPractice()||isRehearsal())) {
     record={id:"practice-local",status:"draft",started_at:new Date().toISOString(),elapsed_seconds:0,fidelity_scores:{},interval_scores:[]};
     currentPacket.record=record;
   }
@@ -476,7 +521,7 @@ async function beginCollection() {
     record=result.data;
     currentPacket.record=record;
   }
-  const [outcomeResult,opportunityResult]=isPractice()
+  const [outcomeResult,opportunityResult]=isPractice()||isRehearsal()
     ? [{data:{},error:null},{data:[],error:null}]
     : await Promise.all([
     client.rpc("research_observer_get_fidelity_outcomes",{target_slot_id:currentPacket.slot.id}),
@@ -664,12 +709,14 @@ function compactDraftIntervals() {
   return last<0?[]:collection.intervals.slice(0,last+1);
 }
 function queueSave() {
+  if(isRehearsal())return;
   if(!collection || collection.submitting) return;
   $("autosave-status").textContent="Saving…";
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer=setTimeout(saveDraft,450);
 }
 function saveDraft() {
+  if(isRehearsal())return Promise.resolve(true);
   if(isPractice()) { $("autosave-status").textContent="Practice only · not saved to research data"; return Promise.resolve(true); }
   if (!collection || !currentPacket || currentPacket.record?.status==="submitted") return Promise.resolve(true);
   const generation=accessGeneration,packet=currentPacket,record=collection;
@@ -811,6 +858,12 @@ async function submitObservation() {
   if(!packet||!collection||collection.submitting)return;
   $("review-error").textContent="";
   syncFidelityRollups(true);
+  if(isRehearsal()){
+    $("review-view").hidden=true;$("submitted-view").hidden=false;
+    $("submitted-title").textContent="Practice complete";
+    $("submitted-help").textContent="No study data were saved or submitted.";
+    return;
+  }
   const opportunitySummary=opportunityFidelity();
   if (opportunitySummary.total===0) { $("review-error").textContent="Record at least one fidelity opportunity before submitting."; return; }
   if (opportunitySummary.pendingOutcome>0) { $("review-error").textContent="Rate the desired outcome for every opportunity marked Implemented as Written before submitting."; return; }
@@ -953,12 +1006,12 @@ $("password-setup-request-form").addEventListener("submit",requestPasswordSetup)
 document.querySelectorAll(".open-training-link").forEach((link)=>link.addEventListener("click",openTraining));
 $("sign-out").addEventListener("click",signOut);
 $("unauthorized-signout").addEventListener("click",signOut);
-$("back-to-schedule").addEventListener("click",()=>{window.scrollTo(0,0);void loadPortal();});
+$("back-to-schedule").addEventListener("click",()=>{leaveRehearsal();window.scrollTo(0,0);void loadPortal();});
 $("schedule-date").addEventListener("change",()=>{selectedScheduleDate=$("schedule-date").value||DENVER_TODAY();renderAssignments();});
 $("schedule-today").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();renderAssignments();});
 $("next-assignment-button").addEventListener("click",()=>{if(nextAssignedDate){selectedScheduleDate=nextAssignedDate;renderAssignments();}});
 $("refresh-assigned-sessions").addEventListener("click",()=>{if(!$("portal-view").hidden)void loadPortal();});
-$("submitted-back").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();window.scrollTo(0,0);void loadPortal();});
+$("submitted-back").addEventListener("click",()=>{leaveRehearsal();selectedScheduleDate=DENVER_TODAY();window.scrollTo(0,0);void loadPortal();});
 $("test-live-cue").addEventListener("click",beep);
 $("start-live-observation").addEventListener("click",beginCollection);
 $("start-practice-observation").addEventListener("click",openPractice);
