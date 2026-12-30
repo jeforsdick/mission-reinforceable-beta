@@ -3,11 +3,15 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const date=s=>new Date(s).toLocaleString('en-US',{timeZone:'America/Denver',dateStyle:'medium',timeStyle:'short'})+' MT';
 let email='',token='',rows=[],dirty=false;
 const admin=location.pathname.startsWith('/research-admin/');
+const preview=admin && new URLSearchParams(location.search).get('preview');
+const link=!admin && location.hash.slice(1);
+if(link)history.replaceState(null,'',location.pathname);
 const fail=msg=>{error.textContent=msg;error.scrollIntoView({block:'center'})};
 function show(html){error.textContent='';app.innerHTML=html;window.scrollTo(0,0)}
 async function call(action,extra={}){
+ if(admin)throw Error('Practice only');
  const r=await fetch('/api/coach-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'observer-checklist',action,token,...extra})});
- if(r.status===401)throw Error(action==='verify'?'Check your code or request a new one.':'Your session expired. Sign in again to continue.');
+ if(r.status===401)throw Error(action==='invite'?'Check the code and your personal link. After five attempts, wait 10 minutes.':action==='verify'?'Check your code or request a new one.':'Your session expired. Sign in again to continue.');
  if(r.status===409)throw Error('Check your answers. If the checklist changed, reopen it before submitting.');
  if(!r.ok)throw Error('Review unavailable. Please try again or contact Jess.');
  return r.json();
@@ -20,8 +24,14 @@ function bind(fn){
   try{await fn(new FormData(f))}catch(err){fail(err.message)}finally{b.disabled=false}
  };
 }
+function invite(){
+ show('<section class="access"><h2>Welcome back!</h2><p>Enter the code Jess sent to open your assigned checklists.</p><form><label>Review code<input type="password" required autocomplete="off" autocapitalize="none" maxlength="64" name="code"></label><button class="primary" type="submit">Open my reviews</button></form></section>');
+ bind(async f=>{
+  const r=await call('invite',{link,code:f.get('code')});token=r.token;rows=r.rows;$('#exit').hidden=false;home();
+ });
+}
 function login(code=false){
- show('<section><h2>'+(code?'Check your email':'Open your assigned checklists')+'</h2><form>'+
+ show('<section class="access"><h2>'+(code?'Check your email':'Open your assigned checklists')+'</h2><form>'+
  (code?'<p>If the address matches a coach intake, an eight-digit code will arrive shortly. It expires in 10 minutes.</p><label>Review code<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label>':
  '<p>Use the district email you entered on the coach intake. No dashboard password needed.</p><label>District email<input type="email" name="email" autocomplete="email" required></label>')+
  '<button class="primary" type="submit">'+(code?'Open reviews':'Email me a code')+'</button>'+(code?'<button type="button" id="again">Change email or resend</button>':'')+'</form></section>');
@@ -60,9 +70,15 @@ function openCase({packet:p,revision,submitted,response}){
  '<label hidden id="wrap'+i+'">What would you change?<textarea name="n'+i+'" rows="2" maxlength="800"></textarea></label></article>'
  }).join('')+'<h2>A few questions for this classroom</h2><p>Short answers are fine. If something is still being decided, say so.</p>'+
  p.questions.map((q,i)=>'<article><label>'+esc(q)+'<textarea name="q'+i+'" required maxlength="1200" rows="3"></textarea></label></article>').join('')+
- '<section><label>What did you compare this checklist with?<select name="source" required><option value="">Choose one</option><option value="plan">I checked the current written plan</option><option value="partial">Plan unavailable or still changing</option></select></label><label>Anything else? (optional)<textarea maxlength="1000" name="extra"></textarea></label><label><input type="checkbox" required> I’m the assigned coach and have reviewed these items.</label><p class="muted">Jess will receive your feedback with your verified email, checklist version and submission time. After submission, contact Jess for corrections. This does not change the plan or activate data collection.</p><button type="submit" class="primary">Submit review</button></section></form>'));
+ '<section><label>What did you compare this checklist with?<select name="source" required><option value="">Choose one</option><option value="plan">I checked the current written plan</option><option value="partial">Plan unavailable or still changing</option></select></label><label>Anything else? (optional)<textarea maxlength="1000" name="extra"></textarea></label><label><input type="checkbox" required> I’m the assigned coach and have reviewed these items.</label><p class="muted">Jess will receive your feedback with your assigned coach details, checklist version and submission time. After submission, contact Jess for corrections. This does not change the plan or activate data collection.</p><button type="submit" class="primary">Submit review</button></section></form>'));
  $('#backlist').onclick=()=>{if(leave())home()};
  if(submitted)return;
+ if(preview){
+ $('button[type=submit]').textContent='Try submission';
+ const check=$('input[type=checkbox]');
+ check.parentNode.lastChild.textContent=' I’ve finished this practice review.';
+ $('form .muted').textContent='Practice only. Your answers disappear when you reset or close this page.';
+ }
  $('form').oninput=()=>{dirty=true};
  $('form').onchange=()=>items.forEach((_,i)=>{
  const edit=$('input[name="r'+i+'"]:checked')?.value==='edit';
@@ -73,6 +89,11 @@ function openCase({packet:p,revision,submitted,response}){
  const answers=p.questions.map((_,i)=>f.get('q'+i).trim());
  if(answers.includes('')||ratings.some(r=>r.choice==='edit'&&!r.note))throw Error('Please add a short response to each required question and change request.');
  const answer={code:p.code,revision,ratings,answers,extra:f.get('extra').trim(),source:f.get('source'),confirmed:true};
+ if(preview){
+  const entry=rows.find(x=>x.revision===revision);
+  entry.response=answer;entry.submitted=new Date().toISOString();
+  home('Practice complete. Nothing was sent or saved.');return;
+ }
  const r=await call('submit',{answer});rows=r.rows;
  home('Review saved for '+p.teacher+'. Thank you!'+(rows.some(x=>!x.submitted)?' You have another checklist below.':''));
  });
@@ -88,12 +109,39 @@ if(admin){
  const {data,error:err}=await client.rpc('fidelity_review_inbox');
  if(err||!data)throw Error();
  client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')location.replace('/research-admin/')});
- show('<p>Coach feedback only. Confirm reviewer eligibility and resolve edits separately before recording a second review.</p><button onclick="location.reload()">Refresh</button>'+
+ const groups=[...new Set(data.map(x=>x.recipient))].map(email=>data.filter(x=>x.recipient===email));
+ if(preview){
+  const group=groups.find(g=>g.some(x=>x.packet.code===preview));
+  if(!group)throw Error();
+  const bar=$('#practice');bar.hidden=false;bar.className='preview';
+  bar.innerHTML='<b>Practice as '+esc(group[0].coach)+'</b> · Nothing is saved. <a href="?preview='+encodeURIComponent(preview)+'">Reset</a><a href="fidelity.html">All coaches</a>';
+  rows=group.map(({packet,revision})=>({packet,revision}));home();
+ }else{
+ show('<section><small>Coach invitations</small><h2>Preview or share a review</h2><p>Send each coach their own private link and the shared code. Links expire in 14 days. A new link replaces the previous one for that coach.</p>'+
+ groups.map(([first,...others],i)=>'<article><h3>'+esc(first.coach)+' · '+[first,...others].map(x=>esc(x.packet.teacher)).join(' + ')+'</h3><p class="muted">'+esc(first.recipient)+(first.expires?' · Link expires '+date(first.expires):'')+'</p><div class="invite"><a href="?preview='+encodeURIComponent(first.packet.code)+'">Try preview</a><button class="primary" data-link="'+i+'">'+(first.expires?'Replace link':'Create link')+'</button><button data-stop="'+i+'" '+(first.expires?'':'hidden')+'>Revoke</button></div><div class="result"></div></article>').join('')+'</section><p>Coach feedback only. Confirm reviewer eligibility and resolve edits separately before recording a second review.</p><button onclick="location.reload()">Refresh</button>'+
  data.map(({packet:p,revision,coach,history})=>{
  const latest=history.find(h=>h.revision===revision);
  return '<section><small>'+title(p)+' · '+esc(revision.slice(0,8))+'</small><h2>'+esc(coach)+'</h2><p class="note">'+(!latest?'Awaiting review':latest.response.source==='partial'?'Plan needs confirmation':latest.response.ratings.some(r=>r.choice==='edit')?'Changes suggested':'Reviewed · read clarifications')+'</p>'+
  '<details><summary>Current checklist and questions</summary>'+fields(p).map(([l,d,g])=>'<b>'+esc(l)+'</b><p>'+esc(d)+'</p><p>'+esc(g)+'</p>').join('')+p.questions.map(q=>'<p>'+esc(q)+'</p>').join('')+'</details>'+
- history.map(h=>'<details><summary>'+date(h.submitted)+' · '+esc(h.revision.slice(0,8))+(h.revision===revision?' · Current':' · Earlier version')+'</summary><p>'+esc(h.coach)+' · '+esc(h.mailbox)+'</p>'+report(h.packet,h.response)+'</details>').join('')+'</section>'
+ history.map(h=>'<details><summary>'+date(h.submitted)+' · '+esc(h.revision.slice(0,8))+(h.revision===revision?' · Current':' · Earlier version')+'</summary><p>'+esc(h.coach)+' · '+esc(h.mailbox)+' · '+esc(h.method)+'</p>'+report(h.packet,h.response)+'</details>').join('')+'</section>'
  }).join(''));
+ app.querySelectorAll('[data-link],[data-stop]').forEach(b=>b.onclick=async()=>{
+  const revoke=b.hasAttribute('data-stop'),i=b.dataset.stop??b.dataset.link,first=groups[i][0];
+  if((revoke||first.expires)&&!confirm((revoke?'Revoke':'Replace')+' the existing link for '+first.coach+'?'))return;
+  const box=b.closest('article'),out=box.querySelector('.result');
+  box.querySelectorAll('button').forEach(x=>x.disabled=true);
+  try{
+   const result=await client.rpc('fidelity_coach_link',{selected:first.packet.code,cancel_link:revoke});
+   if(result.error||(!revoke&&!result.data))throw Error();
+   first.expires=!revoke;box.querySelector('[data-stop]').hidden=revoke;
+   box.querySelector('[data-link]').textContent=revoke?'Create link':'Replace link';
+   box.querySelector('.muted').textContent=first.recipient+(revoke?' · Link revoked':' · Link active for 14 days');
+   if(revoke){out.replaceChildren();return}
+   out.innerHTML='<label>Copy this private link before leaving<input readonly></label><button>Copy link</button>';
+   const field=out.querySelector('input');field.value=location.origin+'/coach-dashboard/fidelity.html#'+result.data;
+   out.querySelector('button').onclick=async e=>{field.select();const button=e.currentTarget;try{await navigator.clipboard.writeText(field.value);button.textContent='Copied'}catch{button.textContent='Select and copy manually'}};
+  }catch{fail('Could not update link. Refresh and try again.')}finally{box.querySelectorAll('button').forEach(x=>x.disabled=false)}
+ });
+ }
  }catch{show('<p>Sign in through Research Admin to view coach feedback.</p>')}
-}else login();
+}else if(link)invite();else login();

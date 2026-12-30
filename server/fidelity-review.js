@@ -15,6 +15,16 @@ module.exports = async (req,res) => {
     return r.json();
   }
   try {
+    if(action==='invite'){
+      const link=req.body.link;
+      if(typeof link!=='string'||!/^[a-f0-9]{64}$/.test(link)||typeof code!=='string'||code.length>64) return send(401,{});
+      const key=randomBytes(32).toString('hex');
+      const r=await supabaseFetch('/rest/v1/rpc/fidelity_open_link',{method:'POST',
+        body:JSON.stringify({link_digest:hash(link),code_digest:hash(code.trim()),new_session:hash(key)})});
+      if(!r.ok)return send(503,{});
+      const rows=await r.json();
+      return rows?.length ? send(200,{token:key,rows}) : send(401,{});
+    }
     if(action==='issue'){
       const pin=String(randomInt(10000000,100000000));
       const start=Date.now();
