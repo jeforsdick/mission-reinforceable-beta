@@ -14,3 +14,5 @@ supabase/migrations/20261230233000_observer_planned_practice.sql
 supabase/migrations/20261230235500_research_schedule_overrides.sql
 
 supabase/migrations/20261231003000_dissertation_board.sql
+
+supabase/migrations/20261231052000_atomic_observer_draft.sql

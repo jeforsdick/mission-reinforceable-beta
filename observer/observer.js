@@ -426,7 +426,7 @@ async function openSession(slotId) {
     window.alert(result.error.message);
     return;
   }
-  currentPacket=result.data;
+  collection=null;currentPacket=result.data;
   renderSession();
   show("session-view");
   window.scrollTo(0,0);
@@ -503,7 +503,6 @@ function renderSession() {
   $("session-preflight").hidden=false;
   $("start-live-observation").disabled=!packet.ready_to_start;
   if (record?.status==="draft") {
-    $("start-live-observation").disabled=false;
     $("start-live-observation").textContent="Resume Observation";
   } else {
     $("start-live-observation").textContent="Start Observation";
@@ -608,7 +607,15 @@ function startCollectionState(record,fidelityOutcomes={},fidelityOpportunities=[
     awayMarked
   };
 }
-async function beginCollection() {
+async function beginCollection(){
+ const p=currentPacket,btn=$("start-live-observation");
+ if(btn.disabled||!p)return;
+ btn.disabled=true;
+ try{await startVerifiedCollection()}
+ catch{if(currentPacket===p)$("start-error").textContent="Connection interrupted. Reconnect and reopen this visit to resume the saved draft."}
+ finally{if(currentPacket===p&&!$("session-preflight").hidden)btn.disabled=false}
+}
+async function startVerifiedCollection() {
   $("start-error").textContent="";
   const generation=accessGeneration,packet=currentPacket;
   if(!packet)return;
@@ -653,7 +660,11 @@ async function beginCollection() {
   ]);
   if(generation!==accessGeneration||currentPacket!==packet)return;
   if (outcomeResult.error || opportunityResult.error) { $("start-error").textContent="Could not load saved fidelity data. Please try again."; return; }
+  if(record.status==="submitted"){renderSession();return;}
   collection=startCollectionState(record,outcomeResult.data||{},opportunityResult.data||[]);
+  $("observation-note").value=record.observation_note||"";
+  $("review-error").textContent="";
+  $("review-save-status").textContent="";
   $("session-preflight").hidden=true;
   $("review-view").hidden=true;
   $("submitted-view").hidden=true;
@@ -688,10 +699,12 @@ function finalizeBoundaryThrough(activeIndex) {
   }
 }
 function tick() {
-  if (!collection || document.hidden) return;
+  if (!collection || document.hidden || collection.reviewComplete) return;
   const elapsed=elapsedSeconds();
   const index=currentIntervalIndex();
+  const previous=collection.lastInterval;
   finalizeBoundaryThrough(index);
+  if(blockAt(previous*15)!==blockAt(index*15)&&currentPacket.fidelity_targets.some(t=>t.block_seconds===600))renderFidelity();
   $("elapsed-clock").textContent=formatClock(elapsed);
   $("interval-number").textContent=String(index+1);
   $("interval-total").textContent=String(isPractice()?PRACTICE_INTERVALS:REAL_SESSION.intervalCount);
@@ -739,7 +752,14 @@ function opportunityFidelity() {
   const pendingOutcome=usesOpportunityChecklist()?0:events.filter((event)=>event.implementation==="implemented"&&!event.desired_outcome).length;
   return {total:events.length,implemented,pendingOutcome,percent:events.length?(implemented/events.length)*100:null};
 }
+function blockAt(sec){return Math.max(0,Math.min(2,Math.floor(sec/600)))}
+function lockedForNow(t,events){
+ return (/^start given/i.test(t.domain||"")&&events.length>0)||(t.block_seconds===600&&events.some(e=>blockAt(e.elapsed_seconds)===blockAt(elapsedSeconds())));
+}
 function addFidelityOpportunity(targetId,implementation) {
+  const target=currentPacket.fidelity_targets.find(t=>t.id===targetId);
+  if(!target||collection.reviewComplete||lockedForNow(target,opportunitiesFor(targetId)))return;
+  if(target.block_seconds===600&&implementation==="not_implemented")return;
   collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:targetId,elapsed_seconds:elapsedSeconds(),implementation,desired_outcome:null});
   collection.pendingOpportunityTarget=null;
   syncFidelityRollups(false);
@@ -782,18 +802,19 @@ function renderFidelity() {
       '<button type="button" class="opportunity-remove" data-opportunity-remove="'+event.event_id+'" aria-label="Remove this opportunity">×</button>' +
       '</div>'
     ).join("");
-    const showScoring=!events.length || collection.pendingOpportunityTarget===target.id;
+    const locked=lockedForNow(target,events), timed=target.block_seconds===600;
+    const showScoring=!locked&&(timed||!events.length||collection.pendingOpportunityTarget===target.id);
     const scoring=showScoring
       ? '<div class="opportunity-entry"><small>'+(events.length?"New opportunity · timestamp will be added when scored":"Opportunity 1")+'</small><div class="fidelity-buttons">' +
         '<button type="button" data-opportunity-target="'+target.id+'" data-implementation="implemented">Implemented as Written</button>' +
-        '<button type="button" data-opportunity-target="'+target.id+'" data-implementation="not_implemented">Not Implemented as Written</button>' +
+        (timed?'<small>Score missed blocks at review after observing all 10 minutes.</small>':'<button type="button" data-opportunity-target="'+target.id+'" data-implementation="not_implemented">Not Implemented as Written</button>') +
         '</div></div>'
       : '';
     return '<article class="fidelity-item opportunity-fidelity-item">' +
       '<div><span>'+escapeHtml(target.domain||"Fidelity")+'</span><strong>'+escapeHtml(target.description)+'</strong>'+guideFor(target)+'<small>'+
       (events.length?implemented+"/"+events.length+" opportunities implemented as written":"No opportunity recorded yet")+'</small></div>' +
       '<div class="fidelity-response">'+rows+scoring +
-      (events.length&&!showScoring?'<button type="button" class="add-opportunity" data-add-opportunity="'+target.id+'">+ Add another opportunity</button>':'') +
+      (locked?'<small>'+(timed?"Block recorded":"Start recorded")+'</small>':events.length&&!showScoring?'<button type="button" class="add-opportunity" data-add-opportunity="'+target.id+'">+ Add another opportunity</button>':'') +
       '</div></article>';
   }).join("");
   document.querySelectorAll("[data-opportunity-target]").forEach((button)=>button.addEventListener("click",()=>addFidelityOpportunity(button.dataset.opportunityTarget,button.dataset.implementation)));
@@ -835,6 +856,8 @@ function compactDraftIntervals() {
 function queueSave() {
   if(isRehearsal())return;
   if(!collection || collection.submitting) return;
+  collection.unsaved=true;collection.editVersion=(collection.editVersion||0)+1;
+  if(collection.reviewComplete&&!isPractice())$("review-save-status").textContent="Saving…";
   $("autosave-status").textContent="Saving…";
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer=setTimeout(saveDraft,450);
@@ -852,28 +875,31 @@ function saveDraft() {
     const opportunities=record.fidelityOpportunities.map(event=>({...event}));
     const intervals=compactDraftIntervals(),elapsed=elapsedSeconds();
     try{
-      const [result,outcomeResult,opportunityResult]=await Promise.all([
-        client.rpc("research_observer_save_observation_draft",{
-          target_slot_id:packet.slot.id,target_fidelity_scores:scores,
-          target_interval_scores:intervals,target_elapsed_seconds:elapsed
-        }),
-        client.rpc("research_observer_save_fidelity_outcomes",{
-          target_slot_id:packet.slot.id,target_fidelity_outcomes:outcomes
-        }),
-        client.rpc("research_observer_save_fidelity_opportunities",{
-          target_slot_id:packet.slot.id,target_fidelity_opportunities:opportunities
-        })
-      ]);
+      record.unsaved=true;
+      const version=record.editVersion||0;
+      const result=await client.rpc("research_observer_save_complete_draft",{
+        target_slot_id:packet.slot.id,target_fidelity_scores:scores,target_interval_scores:intervals,
+        target_elapsed_seconds:elapsed,target_fidelity_outcomes:outcomes,target_fidelity_opportunities:opportunities,
+        target_note:record.reviewComplete?$("observation-note").value:null
+      });
       if(generation!==accessGeneration||currentPacket!==packet||collection!==record)return false;
-      const hasError=Boolean(result.error||outcomeResult.error||opportunityResult.error);
-      if(!hasError)record.savedElapsed=Math.max(record.savedElapsed,elapsed);
-      const awayNote=!hasError&&record.awayMarked>0
+      if(result.error||!result.data?.id)throw Error("Draft not saved");
+      record.savedElapsed=Math.max(record.savedElapsed,elapsed);
+      if((record.editVersion||0)!==version)return false;
+      record.unsaved=false;
+      if(record.reviewComplete)$("review-save-status").textContent="Draft saved";
+      const awayNote=record.awayMarked>0
         ? ` · ${record.awayMarked} interval${record.awayMarked===1?"":"s"} marked Not observed while away` : "";
-      $("autosave-status").textContent=hasError?"Autosave problem — keep this screen open":`Saved${awayNote}`;
-      if(!hasError)record.awayMarked=0;
-      return !hasError;
+      $("autosave-status").textContent=`Saved${awayNote}`;
+      record.awayMarked=0;
+      return true;
     }catch{
-      if(generation===accessGeneration&&currentPacket===packet&&collection===record)$("autosave-status").textContent="Autosave problem — keep this screen open";
+      if(generation===accessGeneration&&currentPacket===packet&&collection===record){
+        record.unsaved=true;
+        const msg="Draft not saved. Keep this tab open and reconnect to retry.";
+        $("autosave-status").textContent=msg;
+        if(record.reviewComplete)$("review-save-status").textContent=msg;
+      }
       return false;
     }
   };
@@ -910,7 +936,7 @@ function appendBlockReview(list,targets) {
   box.textContent="Positive attention • Add a missing score only for a complete block you observed.";
   for(let i=0;i<3;i++){
     const end=(i+1)*600;
-    if(opportunitiesFor(target.id).some(e=>Math.max(0,Math.ceil(e.elapsed_seconds/600)-1)===i))continue;
+    if(opportunitiesFor(target.id).some(e=>blockAt(e.elapsed_seconds)===i))continue;
     if(collection.intervals.slice(i*40,(i+1)*40).includes("not_observed"))continue;
     for(const implementation of ["implemented","not_implemented"]){
       const b=document.createElement("button");
@@ -918,7 +944,7 @@ function appendBlockReview(list,targets) {
       b.textContent=i*10+"–"+(i+1)*10+" min · "+(implementation==="implemented"?"Implemented":"Not implemented");
       b.onclick=()=>{
         if(collection.submitting)return;
-        collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:target.id,elapsed_seconds:end,implementation});
+        collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:target.id,elapsed_seconds:end-1,implementation});
         syncFidelityRollups(true);
         renderReview($("observation-note").value);
         queueSave();
@@ -1055,6 +1081,8 @@ async function submitObservation() {
   $("submit-observation").textContent="Submit Observation";
   if (result.error) { $("review-error").textContent=result.error.message; return; }
 
+  packet.record.status="submitted";
+  collection.unsaved=false;
   $("review-view").hidden=true;
   $("submitted-view").hidden=false;
   $("submitted-title").textContent=result.data.completed?"Observation completed":"Your observation is submitted";
@@ -1130,7 +1158,22 @@ $("password-setup-request-form").addEventListener("submit",requestPasswordSetup)
 document.querySelectorAll(".open-training-link").forEach((link)=>link.addEventListener("click",openTraining));
 $("sign-out").addEventListener("click",signOut);
 $("unauthorized-signout").addEventListener("click",signOut);
-$("back-to-schedule").addEventListener("click",()=>{if(isRehearsal())return void backToCases();window.scrollTo(0,0);void loadPortal();});
+function activeDraft(){
+ return !!collection&&!isPractice()&&!isRehearsal()&&!$("session-view").hidden&&currentPacket?.record?.status==="draft";
+}
+$("observation-note").addEventListener("input",()=>{if(activeDraft())queueSave()});
+window.addEventListener("online",()=>{if(activeDraft()&&collection.unsaved&&!collection.submitting)queueSave()});
+window.addEventListener("beforeunload",e=>{if(activeDraft()&&(collection.unsaved||collection.submitting)){e.preventDefault();e.returnValue=""}});
+$("back-to-schedule").addEventListener("click",async()=>{
+ if(isRehearsal())return void backToCases();
+ if(activeDraft()){
+   if(collection.submitting)return;
+   if(!collection.reviewComplete&&!window.confirm("Leave this observation? The clock keeps running. Elapsed unscored intervals while away will be marked Not observed."))return;
+   if(saveTimer)clearTimeout(saveTimer);
+   if(!await saveDraft()||!activeDraft())return;
+ }
+ window.scrollTo(0,0);void loadPortal();
+});
 $("schedule-date").addEventListener("change",()=>{selectedScheduleDate=$("schedule-date").value||DENVER_TODAY();renderAssignments();});
 $("schedule-today").addEventListener("click",()=>{selectedScheduleDate=DENVER_TODAY();renderAssignments();});
 $("next-assignment-button").addEventListener("click",()=>{if(nextAssignedDate){selectedScheduleDate=nextAssignedDate;renderAssignments();}});
@@ -1206,7 +1249,7 @@ function handleCollectorVisibilityChange() {
 document.addEventListener("visibilitychange",handleCollectorVisibilityChange);
 window.addEventListener("pageshow",e=>{if(e.persisted&&!$("portal-view").hidden)void loadRehearsals();});
 window.addEventListener("pagehide",()=>{
-  if (!collection || $("session-view").hidden || $("collection-view").hidden || currentPacket?.record?.status==="submitted") return;
+  if(!activeDraft()||collection.submitting)return;
   if (saveTimer) clearTimeout(saveTimer);
   saveDraft();
 });
@@ -1222,3 +1265,4 @@ function start() {
 }
 if (document.readyState==="loading") document.addEventListener("DOMContentLoaded",start,{once:true});
 else start();
+
