@@ -331,7 +331,7 @@ function showCaseGuide(item){
     <h3>Teacher fidelity</h3>
     <p>Score each opportunity independently. If the opportunity occurs and the teacher misses it, select <strong>Not Implemented as Written</strong>. If no opportunity occurs, leave the item unscored and check it at review.</p>
     ${item.fidelity_targets.map(t=>`<article class="case-step"><h4>${e(t.domain)}</h4><strong>${e(t.description)}</strong><p>${e(t.guide)}</p></article>`).join("")}
-    <div class="case-talk"><strong>Before you go in</strong><p>Talk through an example and a nonexample with Jess. Identify when each opportunity starts and what counts as a new one. Clarify any timing or location rules before scoring.</p></div>
+    <div class="case-talk"><strong>Before you go in</strong><p>Score one continuing interaction once per applicable strategy. A teacher action may meet two different targets. A new episode follows reengagement. Student compliance is not required. Leave uncertain events unscored and describe them at review.</p></div>
     <div class="case-tools"><button type="button" class="secondary-button" data-close>Back to cases</button>
     <button type="button" class="primary-button" data-try>Practice Observation</button></div>`;
   guide.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>{
@@ -450,6 +450,8 @@ function renderSession() {
   $("target-occurred").classList.remove("marked");
   for(const id of ["continuing-toggle","not-observed-toggle"])$(id).setAttribute("aria-pressed","false");
   $("outcome-help").hidden=custom;
+  $("episode-help").hidden=!custom;
+  $("opportunity-label").textContent=first?.scoring_revision==="2027-01-01"?"Primary · Opportunity fidelity":"Opportunity fidelity · recorded opportunities";
   $("behavior-examples").hidden=!first?.behavior_examples;
   $("behavior-examples-text").textContent=first?.behavior_examples||"";
   $("target-occurred").innerHTML=custom?'<span id="occurrence-cue">Tap if any occurred</span><span>'+escapeHtml(first.behavior_label)+'</span>':'TARGET BEHAVIOR OCCURRED';
@@ -754,12 +756,12 @@ function opportunityFidelity() {
 }
 function blockAt(sec){return Math.max(0,Math.min(2,Math.floor(sec/600)))}
 function lockedForNow(t,events){
- return (/^start given/i.test(t.domain||"")&&events.length>0)||(t.block_seconds===600&&events.some(e=>blockAt(e.elapsed_seconds)===blockAt(elapsedSeconds())));
+ return ((t.session_once||/^start given/i.test(t.domain||""))&&events.length>0)||(t.block_seconds===600&&events.some(e=>blockAt(e.elapsed_seconds)===blockAt(elapsedSeconds())));
 }
 function addFidelityOpportunity(targetId,implementation) {
   const target=currentPacket.fidelity_targets.find(t=>t.id===targetId);
   if(!target||collection.reviewComplete||lockedForNow(target,opportunitiesFor(targetId)))return;
-  if(target.block_seconds===600&&implementation==="not_implemented")return;
+  if((target.session_once||target.block_seconds===600)&&implementation==="not_implemented")return;
   collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:targetId,elapsed_seconds:elapsedSeconds(),implementation,desired_outcome:null});
   collection.pendingOpportunityTarget=null;
   syncFidelityRollups(false);
@@ -805,16 +807,16 @@ function renderFidelity() {
     const locked=lockedForNow(target,events), timed=target.block_seconds===600;
     const showScoring=!locked&&(timed||!events.length||collection.pendingOpportunityTarget===target.id);
     const scoring=showScoring
-      ? '<div class="opportunity-entry"><small>'+(events.length?"New opportunity · timestamp will be added when scored":"Opportunity 1")+'</small><div class="fidelity-buttons">' +
+      ? '<div class="opportunity-entry"><small>'+(target.session_once?"Once per observation":events.length?"New opportunity · timestamp will be added when scored":"Opportunity 1")+'</small><div class="fidelity-buttons">' +
         '<button type="button" data-opportunity-target="'+target.id+'" data-implementation="implemented">Implemented as Written</button>' +
-        (timed?'<small>Score missed blocks at review after observing all 10 minutes.</small>':'<button type="button" data-opportunity-target="'+target.id+'" data-implementation="not_implemented">Not Implemented as Written</button>') +
+        (target.session_once?'<small>Record once. Review any missing score at the end.</small>':timed?'<small>Score missed blocks at review after observing all 10 minutes.</small>':'<button type="button" data-opportunity-target="'+target.id+'" data-implementation="not_implemented">Not Implemented as Written</button>') +
         '</div></div>'
       : '';
     return '<article class="fidelity-item opportunity-fidelity-item">' +
       '<div><span>'+escapeHtml(target.domain||"Fidelity")+'</span><strong>'+escapeHtml(target.description)+'</strong>'+guideFor(target)+'<small>'+
       (events.length?implemented+"/"+events.length+" opportunities implemented as written":"No opportunity recorded yet")+'</small></div>' +
       '<div class="fidelity-response">'+rows+scoring +
-      (locked?'<small>'+(timed?"Block recorded":"Start recorded")+'</small>':events.length&&!showScoring?'<button type="button" class="add-opportunity" data-add-opportunity="'+target.id+'">+ Add another opportunity</button>':'') +
+      (locked?'<small>'+(target.session_once?"Session score recorded":timed?"Block recorded":"Start recorded")+'</small>':events.length&&!showScoring?'<button type="button" class="add-opportunity" data-add-opportunity="'+target.id+'">+ Add another opportunity</button>':'') +
       '</div></article>';
   }).join("");
   document.querySelectorAll("[data-opportunity-target]").forEach((button)=>button.addEventListener("click",()=>addFidelityOpportunity(button.dataset.opportunityTarget,button.dataset.implementation)));
@@ -928,6 +930,36 @@ function finishCollection() {
   $("resume-collection").hidden=true;
   renderReview();
 }
+function appendSessionReview(list,targets,note){
+  targets.forEach((t,i)=>{
+    if(!t.session_once || opportunitiesFor(t.id).length)return;
+    const item=list.querySelectorAll(".opportunity-review-item")[i];
+    const box=item.querySelector(".review-opportunity-list");
+    const label="[Session "+t.target_key+"] ";
+    const exclusions=["No opportunity","Unable to observe"];
+    const existing=exclusions.find(x=>note.split("\n").includes(label+x));
+    box.textContent=existing||"Review once for the entire observation. Mark a miss only if the full opportunity was observable and expected.";
+    if(!existing)box.dataset.unresolved="true";
+    const options=existing?[["undo","Change decision"]]:[["implemented","Implemented"],["not_implemented","Not implemented"],["exclude",exclusions[0]],["exclude",exclusions[1]]];
+    for(const [value,title] of options){
+      const b=document.createElement("button");
+      b.type="button";b.className="secondary-button";b.textContent=title;b.dataset.sessionReview=value;
+      b.onclick=()=>{
+        if(collection.submitting||opportunitiesFor(t.id).length)return;
+        const noteEl=$("observation-note");
+        let next=noteEl.value.split("\n").filter(line=>!exclusions.some(x=>line===label+x)).join("\n");
+        if(value==="exclude")next=[next,label+title].filter(Boolean).join("\n");
+        if(next.length>noteEl.maxLength){$("review-error").textContent="Shorten the observation note to save this exclusion.";return;}
+        if(value==="implemented"||value==="not_implemented"){
+          collection.fidelityOpportunities.push({event_id:opportunityId(),target_id:t.id,elapsed_seconds:1799,implementation:value,desired_outcome:null});
+        }
+        $("review-error").textContent="";
+        renderReview(next);queueSave();
+      };
+      box.appendChild(b);
+    }
+  });
+}
 function appendBlockReview(list,targets) {
   const target=targets.find(t=>t.block_seconds===600);
   if(!target)return;
@@ -987,7 +1019,32 @@ function renderReview(noteOverride) {
     queueSave();
   }
   const reviewList=$("review-fidelity-list");
-  if(usesOpportunityChecklist()) appendBlockReview(reviewList,targets);
+  if(usesOpportunityChecklist()){
+    appendSessionReview(reviewList,targets,noteValue);
+    appendBlockReview(reviewList,targets);
+    targets.forEach((t,i)=>{
+      if(t.session_once&&!opportunitiesFor(t.id).length)return;
+      const tag="[Unable to observe "+t.target_key+"]";
+      const item=reviewList.querySelectorAll(".opportunity-review-item")[i];
+      const control=document.createElement("details");
+      const caption=document.createElement("summary");
+      const flagged=noteValue.split("\n").includes(tag);
+      caption.textContent=flagged?"Unobservable event flagged":"Couldn’t observe an opportunity?";
+      if(flagged&&!opportunitiesFor(t.id).length)item.querySelector(".review-none").textContent="Unable to observe · excluded";
+      const btn=document.createElement("button");
+      btn.type="button";btn.className="secondary-button";
+      btn.textContent=flagged?"Remove flag":"Flag in notes · no score added";
+      btn.onclick=()=>{
+        if(collection.submitting)return;
+        const raw=$("observation-note").value;
+        const next=flagged?raw.split("\n").filter(x=>x!==tag).join("\n"):[raw,tag].filter(Boolean).join("\n");
+        if(next.length>1000){$("review-error").textContent="Shorten the note before adding a flag.";return;}
+        renderReview(next);queueSave();
+      };
+      control.append(caption,document.createTextNode("For an unscored event only. Remove accidental scores separately. "),btn);
+      item.appendChild(control);
+    });
+  }
   reviewList.querySelectorAll("[data-review-outcome]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewOutcome,"outcome",button.dataset.reviewValue)));
   reviewList.querySelectorAll("[data-review-implementation]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewImplementation,"implementation",button.dataset.reviewValue)));
   reviewList.querySelectorAll("[data-review-remove]").forEach(button=>button.addEventListener("click",()=>applyEdit(button.dataset.reviewRemove,"remove")));
@@ -1008,6 +1065,14 @@ async function submitObservation() {
   if(!packet||!collection||collection.submitting)return;
   $("review-error").textContent="";
   syncFidelityRollups(true);
+  for(const t of currentPacket.fidelity_targets||[]){
+    if(!t.session_once||opportunitiesFor(t.id).length)continue;
+    const tag="[Session "+t.target_key+"] ";
+    if(!["No opportunity","Unable to observe"].some(x=>$("observation-note").value.split("\n").includes(tag+x))){
+      $("review-error").textContent="Review the once-per-observation score before submitting.";
+      renderReview($("observation-note").value);return;
+    }
+  }
   if(isRehearsal()){
     $("review-view").hidden=true;$("submitted-view").hidden=false;
     $("submitted-title").textContent="Practice complete";
@@ -1265,4 +1330,5 @@ function start() {
 }
 if (document.readyState==="loading") document.addEventListener("DOMContentLoaded",start,{once:true});
 else start();
+
 

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/assets/site/site.css">
   <link rel="stylesheet" href="/observer/observer.css?v=20261230-time1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script type="module" src="/observer/observer.js?v=20261231-audit1"></script>
+  <script type="module" src="/observer/observer.js?v=20270101-session1"></script>
   <link rel="stylesheet" href="/shared/spring-planner.css?v=20261205-roles1">
 <link rel="stylesheet" href="/shared/delivery-reliability.css?v=20261205-copy2"></head>
 <body>
@@ -205,11 +205,12 @@
           <p class="eyebrow">Review</p>
           <h2>Resolve anything still blank</h2>
           <p>Review each recorded opportunity and correct any accidental scores before submitting, just as in training. <strong>No Opportunity</strong> means the event needed to score that target did not occur. <span id="outcome-help">Rate the desired outcome only when the strategy was implemented as written.</span></p>
+          <p id="episode-help" hidden>Count a continuing interaction once per applicable strategy. A new episode starts after reengagement. One response can meet two different targets. Note uncertain opportunities separately and leave them unscored.</p>
           <div id="review-fidelity-list" class="review-fidelity-list"></div>
           <label>Observation note (optional)<textarea id="observation-note" maxlength="1000" rows="3"></textarea></label>
           <div class="review-summary">
+            <div><span id="opportunity-label">Opportunity fidelity · recorded opportunities</span><strong id="review-opportunity-percent">—</strong><small id="review-opportunity-count"></small></div>
             <div><span>Teacher fidelity · checklist score</span><strong id="review-fidelity-percent">—</strong></div>
-            <div><span>Opportunity fidelity · recorded opportunities</span><strong id="review-opportunity-percent">—</strong><small id="review-opportunity-count"></small></div>
             <div><span>Student target behavior</span><strong id="review-behavior-percent">—</strong></div>
           </div>
           <p id="review-save-status" role="status"></p><p id="review-error" class="message" role="alert"></p>
@@ -231,3 +232,4 @@
   </div>
 </body>
 </html>
+
