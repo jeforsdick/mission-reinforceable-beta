@@ -1073,6 +1073,8 @@ async function submitObservation() {
       renderReview($("observation-note").value);return;
     }
   }
+  const allowEmpty=packet.fidelity_targets?.[0]?.scoring_revision==="2027-01-01";
+  if(allowEmpty && opportunityFidelity().total===0 && !window.confirm("No scoreable teacher opportunities? Check for missed strategies first. Student behavior will still be scored. Teacher fidelity will be blank and this session will not count toward the teacher minimum. Continue?"))return;
   if(isRehearsal()){
     $("review-view").hidden=true;$("submitted-view").hidden=false;
     $("submitted-title").textContent="Practice complete";
@@ -1080,7 +1082,7 @@ async function submitObservation() {
     return;
   }
   const opportunitySummary=opportunityFidelity();
-  if (opportunitySummary.total===0) { $("review-error").textContent="Record at least one fidelity opportunity before submitting."; return; }
+  if (!allowEmpty && opportunitySummary.total===0) { $("review-error").textContent="Record at least one fidelity opportunity before submitting."; return; }
   if (opportunitySummary.pendingOutcome>0) { $("review-error").textContent="Rate the desired outcome for every opportunity marked Implemented as Written before submitting."; return; }
   const targets=currentPacket.fidelity_targets||[];
   const missing=targets.filter((target)=>!collection.fidelityScores[target.id]);
@@ -1097,7 +1099,7 @@ async function submitObservation() {
   }
   const fidelity=calculateFidelity(collection.fidelityScores);
   const behavior=calculateStudentBehavior(collection.intervals);
-  if (fidelity.scoreable===0) { $("review-error").textContent="At least one fidelity item must have an observable opportunity."; return; }
+  if (!allowEmpty && fidelity.scoreable===0) { $("review-error").textContent="At least one fidelity item must have an observable opportunity."; return; }
   if (behavior.observed===0) { $("review-error").textContent="At least one student-behavior interval must be observable."; return; }
 
   const submittingRecord=collection;

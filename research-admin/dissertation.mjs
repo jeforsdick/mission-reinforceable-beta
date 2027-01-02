@@ -26,7 +26,7 @@ export function model(b,day){
    const n=z?.finalized??0,p=z?.formal_ioa??0;
    const scheduled=rows.filter(v=>v.paired&&v.status!=='completed').length;
    const total=n+rows.filter(v=>v.status!=='completed').length;
-   summary.push({name:c.initials,phase,total,n,p,scheduled,need:Math.ceil(total/5),short:Math.max(0,Math.ceil(total/5)-p-scheduled),valid:!!z});
+   summary.push({name:c.initials,phase,total,n,scoreable:z?.scoreable??n,p,scheduled,need:Math.ceil(total/5),short:Math.max(0,Math.ceil(total/5)-p-scheduled),valid:!!z});
   }
   const counts=summary.filter(x=>x.name===c.initials);
   progress.push({name:c.initials,phase:ops.phase,counts,minimum:c.minimum,orientation:met('intervention_orientation'),map:ops.prepared?.resource_map_ready===true});
@@ -42,8 +42,8 @@ export function model(b,day){
  const tasks=b.plan.Master.map(([when,area,status,title,detail,owner],i)=>make('m'+i,when,area,title,detail,status,auto[i],owner));
  const cases=b.plan.Cases.map(([name,stage,status,title,detail],i)=>{
   const j=i%23,c=byName.get(name),info=result[name],p=progress.find(x=>x.name===name);
-  if(j===9&&p)detail=p.counts[0].n+' finalized of '+p.minimum+' planned minimum. '+detail;
-  if(j===21&&p)detail=p.counts[2].n+' maintenance probes finalized. '+detail;
+  if(j===9&&p)detail=p.counts[0].scoreable+' scored of '+p.minimum+' planned minimum. '+detail;
+  if(j===21&&p)detail=p.counts[2].scoreable+' maintenance probes scored. '+detail;
   if(j===14&&p)detail='Orientation '+(p.orientation?'recorded':'pending')+' · Resource map '+(p.map?'ready':'unverified')+'. '+detail;
   if(j===8)detail='Phase and primary assignment only. Verify attendance and live eligibility on the day.';
   return make('c'+i,name,stage,title,detail,status,!c?pack(false,'Case link unavailable'):info[j]);
@@ -92,7 +92,7 @@ export function mountDissertation(root,state){
   root.innerHTML='<div class="dm-top"><div><small>Master tasks</small><strong>'+sum(m.tasks)+'</strong></div><div><small>Case milestones</small><strong>'+sum(m.cases)+'</strong></div><div><small>Finalized visits</small><strong>'+m.summary.reduce((a,z)=>a+z.n,0)+'</strong></div><div><small>IOA pairs to book</small><strong>'+m.summary.reduce((a,z)=>a+z.short,0)+'</strong></div></div>'+
   '<div class="dm-bars">'+tabs.map(t=>'<button type="button" data-tab="'+t+'" aria-pressed="'+(t===tab)+'">'+t+'</button>').join('')+'<button type="button" data-reload>Refresh</button></div>'+
   '<p role="status">'+esc(msg)+'</p>'+
-  (tab==='Cases'?'<p>'+nav('rw-preparation-section','Update official dyad checklists')+' · '+nav('teacher-measures','Teacher measures')+'</p>'+table(['Case','Current phase','Baseline / minimum','Intervention','Maintenance'],m.progress.map(p=>[p.name,p.phase,p.counts[0].n+' / '+p.minimum,p.counts[1].n,p.counts[2].n])):'')+
+  (tab==='Cases'?'<p>'+nav('rw-preparation-section','Update official dyad checklists')+' · '+nav('teacher-measures','Teacher measures')+'</p>'+table(['Case','Current phase','Baseline / minimum','Intervention','Maintenance'],m.progress.map(p=>[p.name,p.phase,p.counts[0].scoreable+' / '+p.minimum,p.counts[1].scoreable,p.counts[2].scoreable])):'')+
   (tab==='Master'||tab==='Cases'?'<p>Auto items follow study records. Use the linked page to update them. Other statuses and notes save here only.</p>':'')+
   (tab==='Routine'?'<p>Reusable daily checklist. Change the date to see earlier checks. Keep session scores in the observer portal.</p>':'')+
   '<div class="dm-bars">'+(tab==='Routine'?'<input type="date" aria-label="Routine date" data-day max="'+b.today+'" value="'+day+'">':'')+
@@ -143,3 +143,4 @@ export function mountDissertation(root,state){
  };
  void load();
 }
+

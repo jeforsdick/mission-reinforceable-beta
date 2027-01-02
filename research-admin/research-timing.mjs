@@ -75,7 +75,7 @@ export function interventionTiming(c,rows,today=localStudyDate()){
  const mastery=lastThree.length===TIMING_TARGETS.masteryConsecutive&&lastThree.every(r=>scorePercent(r.teacher_fidelity_percent)&&Number(r.teacher_fidelity_percent)>=TIMING_TARGETS.masteryPercent);
  const days=eligibleStudyDates(p.start,p.end).length,instructionalWeeks=completedInstructionalWeeks(p.start,p.end),reviewDate=instructionalReviewDate(p.start);
  const durationMet=instructionalWeeks>=TIMING_TARGETS.instructionalWeeks;
- return {start:p.start,end:p.end,days,instructionalWeeks,reviewDate,durationMet,observations:matched.length,mastery,reviewDue:!p.closed&&phaseOnDate(c,today)==='intervention'&&durationMet,reopened};
+ return {start:p.start,end:p.end,days,instructionalWeeks,reviewDate,durationMet,observations:matched.filter(r=>scorePercent(r.teacher_fidelity_percent)).length,mastery,reviewDue:!p.closed&&phaseOnDate(c,today)==='intervention'&&durationMet,reopened};
 }
 // Nonstandard transitions may be documented corrections or deviations. Flag; never edit history.
 export function phaseHistoryIssues(c,today=localStudyDate()){
@@ -92,3 +92,4 @@ export function phaseHistoryIssues(c,today=localStudyDate()){
  if(c?.current_phase&&c.current_phase!==(events.at(-1)?.phase||'prebaseline'))problems.push('current phase differs from effective history');
  return [...new Set(problems)];
 }
+
